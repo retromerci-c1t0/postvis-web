@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 st.set_page_config(page_title="Post-Vis Web", page_icon="📌", layout="wide")
 
 # ==============================================================================
-# 2. DATABASE SQLITE
+# 2. DATABASE SQLITE (CON RESET FORZATO)
 # ==============================================================================
 DB_NAME = "postvis.db"
 
@@ -23,7 +23,7 @@ def init_db():
     c.execute("DROP TABLE IF EXISTS postit_attivi")
     c.execute("DROP TABLE IF EXISTS operatori")
     
-    # Ricrea con la struttura CORRETTA a 11 colonne
+    # Ricrea con la struttura CORRETTA
     c.execute('''CREATE TABLE operatori (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT UNIQUE NOT NULL, 
                     ruolo TEXT DEFAULT 'OPERATORE', stato TEXT DEFAULT 'ATTIVO')''')
@@ -41,12 +41,14 @@ def init_db():
                     id INTEGER PRIMARY KEY AUTOINCREMENT, id_postit INTEGER, 
                     data_ora TEXT, azione TEXT, dettaglio TEXT, operatore TEXT)''')
     
-    # Reinserisce i dati di test
+    # Reinserisce gli operatori di test
     c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('admin', 'ADMIN', 'ATTIVO')")
     c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('mario', 'OPERATORE', 'ATTIVO')")
     
     conn.commit()
     conn.close()
+
+init_db()
 
 # ==============================================================================
 # 3. FUNZIONI LOGICHE
@@ -88,8 +90,8 @@ def archivia_postit(postit_id, operatore):
     c.execute("""INSERT INTO postit_storico 
         (id, stato, operatore_apertura, operatore_chiusura, insegna, punto_vendita, 
          categoria, data_inizio, data_fine, note, data_chiusura)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (row[0], 'Chiuso', row[2], operatore, row[3], row[4], row[5], row[6], row[7], row[8], 
+        VALUES (?, 'Chiuso', ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (row[0], row[2], operatore, row[3], row[4], row[5], row[6], row[7], row[8], 
          datetime.now().strftime('%d/%m/%Y %H:%M')))
     c.execute("""INSERT INTO cronologia (id_postit, data_ora, azione, dettaglio, operatore)
         VALUES (?, ?, 'CHIUSURA', 'Archiviato da operatore', ?)""",
@@ -98,9 +100,8 @@ def archivia_postit(postit_id, operatore):
     conn.commit()
     conn.close()
     return True
-    
+
 def elimina_postit(postit_id):
-    """Cancella definitivamente (solo per errori di inserimento)."""
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
     c.execute("DELETE FROM postit_attivi WHERE id = ?", (postit_id,))
@@ -119,7 +120,6 @@ def get_colori_categoria(categoria):
     return "#f1f5f9", "#94a3b8", "#1e293b"
 
 def disegna_card_postit(row, operatore):
-    """Card con pulsanti azione reali Streamlit."""
     bg, border, text = get_colori_categoria(row['Categoria'])
     nota = row['Note'] if row['Note'] else ""
     if len(nota) > 150: nota = nota[:130] + "... [Leggi tutto]"
@@ -143,7 +143,6 @@ def disegna_card_postit(row, operatore):
     """
     st.markdown(html, unsafe_allow_html=True)
     
-    # Pulsanti azione (Streamlit nativi, fuori dall'HTML)
     col_a1, col_a2 = st.columns([3, 1])
     with col_a1:
         if st.button("🗂️ Archivia", key=f"arch_{row['ID']}", use_container_width=True):
