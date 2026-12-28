@@ -116,8 +116,8 @@ def disegna_blocco_postit(row, tabella):
     if len(nota) > 150: nota = nota[:130] + "..."
     footer = f"Op: {row[2]} | Scad: {row[7]}" if tabella == "postit_attivi" else f"Chiuso da: {row[3]} il {row[10]}"
     
-    # Due colonne: bavero stretto (20px) + post-it
-    col_bavero, col_postit = st.columns([0.06, 0.94])
+    # Due colonne: bavero stretto + post-it
+    col_bavero, col_postit = st.columns([0.05, 0.95])
     
     with col_bavero:
         # Bavero colorato con pulsante ingranaggio dentro
@@ -281,15 +281,7 @@ def main():
                     cols = st.columns(3)
                     for index, row in enumerate(rows):
                         with cols[index % 3]:
-                            # 1. Disegna il blocco unico (Bavero + Post-it)
                             disegna_blocco_postit(row, "postit_attivi")
-                            
-                            # 2. Disegna l'ingranaggio SOTTO, allineato a sinistra
-                            col_gear, col_empty = st.columns([0.12, 0.88])
-                            with col_gear:
-                                if st.button("⚙️", key=f"gear_{row[0]}", help="Gestisci post-it", type="tertiary", use_container_width=True):
-                                    st.session_state.postit_da_gestire = row[0]
-                                    st.rerun()
         else:
             st.title("🗄️ Storico Post-It Archiviati")
             rows = get_postits("postit_storico", filtro_cat, ricerca)
@@ -299,7 +291,6 @@ def main():
                 cols = st.columns(3)
                 for index, row in enumerate(rows):
                     with cols[index % 3]:
-                        # Per lo storico usiamo un blocco unico senza bavero scuro (tutto colore chiaro)
                         bg, border, text = get_colori_categoria(row[5])
                         nota = row[8] if row[8] else ""
                         if len(nota) > 150: nota = nota[:130] + "..."
