@@ -110,19 +110,16 @@ def get_colori_categoria(categoria):
     return "#f1f5f9", "#94a3b8", "#1e293b"
 
 def disegna_card(row, tabella):
-    """Post-it unico con ingranaggio discreto in alto a destra."""
+    """Post-it unico e pulito (senza ingranaggio HTML)."""
     bg, border, text = get_colori_categoria(row[5])
     nota = row[8] if row[8] else ""
     if len(nota) > 150: nota = nota[:130] + "..."
     footer = f"Op: {row[2]} | Scad: {row[7]}" if tabella == "postit_attivi" else f"Chiuso da: {row[3]} il {row[10]}"
     
     html = f"""
-    <div style="position: relative; background-color: {bg}; border: 1.5px solid {border}; border-radius: 8px; 
-                padding: 12px 35px 12px 12px; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); 
+    <div style="background-color: {bg}; border: 1.5px solid {border}; border-radius: 0 8px 8px 0; 
+                padding: 12px; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); 
                 font-family: 'Segoe UI', sans-serif; margin-bottom: 15px;">
-        <a href="?action=gestisci&id={row[0]}" style="position: absolute; top: 8px; right: 10px; text-decoration: none; cursor: pointer;">
-            <span style="color: {text}; font-size: 14px; opacity: 0.5;">⚙️</span>
-        </a>
         <p style="color: {text}; font-size: 14px; font-weight: bold; margin: 0 0 5px 0;">{row[3].upper()} - {row[4].upper()}</p>
         <p style="color: {text}; font-size: 11px; font-weight: bold; margin: 0 0 5px 0;">{row[5].upper()}</p>
         <hr style="border: 0; border-top: 1px solid {border}; margin: 5px 0;">
@@ -131,6 +128,7 @@ def disegna_card(row, tabella):
     </div>
     """
     st.markdown(html, unsafe_allow_html=True)
+
 # ==============================================================================
 # 4. DIALOG MODALE (popup)
 # ==============================================================================
@@ -210,14 +208,6 @@ def gestisci_postit(postit_id):
 # 5. INTERFACCIA PRINCIPALE
 # ==============================================================================
 def main():
-    # Controllo query params per il click sul margine
-    params = st.query_params
-    if "action" in params and params["action"] == "gestisci":
-        postit_id = int(params["id"])
-        st.session_state.postit_da_gestire = postit_id
-        st.query_params.clear()  # Pulisco i params per evitare loop
-        st.rerun()
-    
     if 'operatore' not in st.session_state:
         st.title("📌 Post-Vis Web - Login Turno")
         nome_input = st.text_input("Inserisci il tuo nome operatore:")
@@ -275,7 +265,19 @@ def main():
                     cols = st.columns(3)
                     for index, row in enumerate(rows):
                         with cols[index % 3]:
-                            disegna_card(row, "postit_attivi")
+                            # SOLUZIONE ROBUSTA: Micro-colonna per l'ingranaggio + Post-it
+                            # Il pulsante nativo non ricarica la pagina, quindi non perdi il login
+                            col_gear, col_postit = st.columns([0.08, 0.92])
+                            
+                            with col_gear:
+                                # Pulsante nativo Streamlit (non causa logout)
+                                if st.button("⚙️", key=f"gear_{row[0]}", help="Gestisci post-it", type="tertiary", use_container_width=True):
+                                    st.session_state.postit_da_gestire = row[0]
+                                    st.rerun()
+                            
+                            with col_postit:
+                                # Il post-it (bordo sinistro piatto per sembrare attaccato all'ingranaggio)
+                                disegna_card(row, "postit_attivi")
         else:
             st.title("🗄️ Storico Post-It Archiviati")
             rows = get_postits("postit_storico", filtro_cat, ricerca)
