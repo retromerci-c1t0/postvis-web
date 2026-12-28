@@ -11,19 +11,18 @@ st.set_page_config(page_title="Post-Vis Web", page_icon="📌", layout="wide")
 # ==============================================================================
 # 2. DATABASE SQLITE (CON RESET FORZATO)
 # ==============================================================================
-DB_NAME = "postvis.db"
+   DB_NAME = "/tmp/postvis.db"
 
 def init_db():
+    import os
+    # Se il file esiste già, eliminalo per partire da zero
+    if os.path.exists(DB_NAME):
+        os.remove(DB_NAME)
+    
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
     
-    # RESET AGGRESSIVO: Cancella le tabelle esistenti per forzare la nuova struttura
-    c.execute("DROP TABLE IF EXISTS postit_storico")
-    c.execute("DROP TABLE IF EXISTS cronologia")
-    c.execute("DROP TABLE IF EXISTS postit_attivi")
-    c.execute("DROP TABLE IF EXISTS operatori")
-    
-    # Ricrea con la struttura CORRETTA
+    # Crea le tabelle da zero (struttura corretta)
     c.execute('''CREATE TABLE operatori (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT UNIQUE NOT NULL, 
                     ruolo TEXT DEFAULT 'OPERATORE', stato TEXT DEFAULT 'ATTIVO')''')
@@ -41,15 +40,12 @@ def init_db():
                     id INTEGER PRIMARY KEY AUTOINCREMENT, id_postit INTEGER, 
                     data_ora TEXT, azione TEXT, dettaglio TEXT, operatore TEXT)''')
     
-    # Reinserisce gli operatori di test
+    # Inserisci operatori di test
     c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('admin', 'ADMIN', 'ATTIVO')")
     c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('mario', 'OPERATORE', 'ATTIVO')")
     
     conn.commit()
     conn.close()
-
-init_db()
-
 # ==============================================================================
 # 3. FUNZIONI LOGICHE
 # ==============================================================================
