@@ -16,8 +16,10 @@ def get_conn():
     url = st.secrets["TURSO_DATABASE_URL"].strip()
     if url.startswith("libsql://"):
         url = url.replace("libsql://", "https://", 1)
+    st.info(f"Connessione in corso a: {url}")  # Rimuovere dopo il test
     token = st.secrets["TURSO_AUTH_TOKEN"].strip()
     return libsql.connect(database=url, auth_token=token)
+
 
 def init_db():
     try:
