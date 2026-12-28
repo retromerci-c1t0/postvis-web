@@ -109,43 +109,29 @@ def get_colori_categoria(categoria):
     if "PERMANENTE" in cat: return "#d7f5e1", "#22c55e", "#14532d"
     return "#f1f5f9", "#94a3b8", "#1e293b"
 
-def disegna_bavero_e_card(row, tabella):
-    """Disegna il bavero colorato e il post-it attaccato in due colonne native."""
+def disegna_blocco_postit(row, tabella):
+    """Disegna bavero e post-it come un unico blocco HTML flessibile."""
     bg, border, text = get_colori_categoria(row[5])
     nota = row[8] if row[8] else ""
     if len(nota) > 150: nota = nota[:130] + "..."
     footer = f"Op: {row[2]} | Scad: {row[7]}" if tabella == "postit_attivi" else f"Chiuso da: {row[3]} il {row[10]}"
     
-    # 1. Colonna Bavero (Frame colorato)
-    col_bavero, col_postit = st.columns([0.06, 0.94])
-    
-    with col_bavero:
-        # Div colorato con il colore del bordo, arrotondato a sinistra
-        st.markdown(f'''
-            <div style="background-color: {border}; border-radius: 8px 0 0 8px; height: 100%; min-height: 160px; 
-                        display: flex; align-items: flex-start; justify-content: center; padding-top: 12px;">
-        ''', unsafe_allow_html=True)
-        # Pulsante nativo (non causa logout), solo icona, trasparente
-        if st.button("⚙️", key=f"gear_{row[0]}", help="Gestisci post-it", type="tertiary"):
-            st.session_state.postit_da_gestire = row[0]
-            st.rerun()
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # 2. Colonna Post-it (Attaccato al bavero)
-    with col_postit:
-        # Post-it con bordo sinistro piatto per continuità visiva
-        html = f"""
-        <div style="background-color: {bg}; border: 1.5px solid {border}; border-left: none; border-radius: 0 8px 8px 0; 
-                    padding: 12px; min-height: 160px; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); 
-                    font-family: 'Segoe UI', sans-serif;">
+    # Unico contenitore flex: bavero a sinistra, contenuto a destra. Si toccano.
+    html = f"""
+    <div style="display: flex; border-radius: 8px; overflow: hidden; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); font-family: 'Segoe UI', sans-serif;">
+        <!-- Bavero (colore scuro del bordo) -->
+        <div style="width: 35px; background-color: {border}; flex-shrink: 0;"></div>
+        <!-- Contenuto Post-it (colore chiaro) -->
+        <div style="flex: 1; background-color: {bg}; padding: 12px;">
             <p style="color: {text}; font-size: 14px; font-weight: bold; margin: 0 0 5px 0;">{row[3].upper()} - {row[4].upper()}</p>
             <p style="color: {text}; font-size: 11px; font-weight: bold; margin: 0 0 5px 0;">{row[5].upper()}</p>
             <hr style="border: 0; border-top: 1px solid {border}; margin: 5px 0;">
             <p style="color: #0f172a; font-size: 13px; margin: 5px 0; min-height: 40px;">{nota}</p>
             <p style="color: #475569; font-size: 10px; margin: 5px 0 0 0; text-align: right;">{footer}</p>
         </div>
-        """
-        st.markdown(html, unsafe_allow_html=True)
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
 
 # ==============================================================================
 # 4. DIALOG MODALE (popup)
@@ -283,7 +269,15 @@ def main():
                     cols = st.columns(3)
                     for index, row in enumerate(rows):
                         with cols[index % 3]:
-                            disegna_bavero_e_card(row, "postit_attivi")
+                            # 1. Disegna il blocco unico (Bavero + Post-it)
+                            disegna_blocco_postit(row, "postit_attivi")
+                            
+                            # 2. Disegna l'ingranaggio SOTTO, allineato a sinistra
+                            col_gear, col_empty = st.columns([0.12, 0.88])
+                            with col_gear:
+                                if st.button("⚙️", key=f"gear_{row[0]}", help="Gestisci post-it", type="tertiary", use_container_width=True):
+                                    st.session_state.postit_da_gestire = row[0]
+                                    st.rerun()
         else:
             st.title("🗄️ Storico Post-It Archiviati")
             rows = get_postits("postit_storico", filtro_cat, ricerca)
@@ -293,7 +287,7 @@ def main():
                 cols = st.columns(3)
                 for index, row in enumerate(rows):
                     with cols[index % 3]:
-                        # Per lo storico non serve il bavero cliccabile, disegniamo solo la card
+                        # Per lo storico usiamo un blocco unico senza bavero scuro (tutto colore chiaro)
                         bg, border, text = get_colori_categoria(row[5])
                         nota = row[8] if row[8] else ""
                         if len(nota) > 150: nota = nota[:130] + "..."
