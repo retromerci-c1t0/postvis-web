@@ -71,7 +71,6 @@ def salva_nuovo_postit(insegna, pv, categoria, data_inizio, data_fine, note, ope
     return new_id
 
 def archivia_postit(postit_id, operatore):
-    """Sposta da Attivi a Storico (equivalente StralciaPostItEsecutivo VBA)."""
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
     c.execute("SELECT * FROM postit_attivi WHERE id = ?", (postit_id,))
@@ -79,7 +78,6 @@ def archivia_postit(postit_id, operatore):
     if not row:
         conn.close()
         return False
-    # row: (id, stato, op_ap, insegna, pv, cat, d_inizio, d_fine, note)
     c.execute("""INSERT INTO postit_storico 
         (id, stato, operatore_apertura, operatore_chiusura, insegna, punto_vendita, 
          categoria, data_inizio, data_fine, note, data_chiusura)
