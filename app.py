@@ -14,33 +14,39 @@ CATEGORIE = [
 
 def get_conn():
     url = st.secrets["TURSO_DATABASE_URL"].strip()
+    if url.startswith("libsql://"):
+        url = url.replace("libsql://", "https://", 1)
     token = st.secrets["TURSO_AUTH_TOKEN"].strip()
     return libsql.connect(database=url, auth_token=token)
 
 def init_db():
-    conn = get_conn()
-    c = conn.cursor()
-    c.execute('''CREATE TABLE IF NOT EXISTS operatori (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT UNIQUE NOT NULL,
-        ruolo TEXT DEFAULT 'OPERATORE', stato TEXT DEFAULT 'ATTIVO')''')
-    c.execute('''CREATE TABLE IF NOT EXISTS postit_attivi (
-        id INTEGER PRIMARY KEY, stato TEXT DEFAULT 'Aperto',
-        operatore_apertura TEXT, insegna TEXT, punto_vendita TEXT,
-        categoria TEXT, data_inizio TEXT, data_fine TEXT, note TEXT)''')
-    c.execute('''CREATE TABLE IF NOT EXISTS postit_storico (
-        id INTEGER PRIMARY KEY, stato TEXT DEFAULT 'Chiuso',
-        operatore_apertura TEXT, operatore_chiusura TEXT, insegna TEXT,
-        punto_vendita TEXT, categoria TEXT, data_inizio TEXT,
-        data_fine TEXT, note TEXT, data_chiusura TEXT)''')
-    c.execute('''CREATE TABLE IF NOT EXISTS cronologia (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, id_postit INTEGER,
-        data_ora TEXT, azione TEXT, dettaglio TEXT, operatore TEXT)''')
-    c.execute("SELECT COUNT(*) FROM operatori")
-    if c.fetchone()[0] == 0:
-        c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('admin', 'ADMIN', 'ATTIVO')")
-        c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('mario', 'OPERATORE', 'ATTIVO')")
-    conn.commit()
-    conn.close()
+    try:
+        conn = get_conn()
+        c = conn.cursor()
+        c.execute('''CREATE TABLE IF NOT EXISTS operatori (
+            id INTEGER PRIMARY KEY, nome TEXT UNIQUE NOT NULL,
+            ruolo TEXT DEFAULT 'OPERATORE', stato TEXT DEFAULT 'ATTIVO')''')
+        c.execute('''CREATE TABLE IF NOT EXISTS postit_attivi (
+            id INTEGER PRIMARY KEY, stato TEXT DEFAULT 'Aperto',
+            operatore_apertura TEXT, insegna TEXT, punto_vendita TEXT,
+            categoria TEXT, data_inizio TEXT, data_fine TEXT, note TEXT)''')
+        c.execute('''CREATE TABLE IF NOT EXISTS postit_storico (
+            id INTEGER PRIMARY KEY, stato TEXT DEFAULT 'Chiuso',
+            operatore_apertura TEXT, operatore_chiusura TEXT, insegna TEXT,
+            punto_vendita TEXT, categoria TEXT, data_inizio TEXT,
+            data_fine TEXT, note TEXT, data_chiusura TEXT)''')
+        c.execute('''CREATE TABLE IF NOT EXISTS cronologia (
+            id INTEGER PRIMARY KEY, id_postit INTEGER,
+            data_ora TEXT, azione TEXT, dettaglio TEXT, operatore TEXT)''')
+        c.execute("SELECT COUNT(*) FROM operatori")
+        if c.fetchone()[0] == 0:
+            c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('admin', 'ADMIN', 'ATTIVO')")
+            c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('mario', 'OPERATORE', 'ATTIVO')")
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        st.error(f"Dettaglio errore Turso: {type(e).__name__} - {e}")
+        st.stop()
 
 if "db_initialized" not in st.session_state:
     init_db()
