@@ -111,42 +111,45 @@ def disegna_blocco_postit(row, tabella):
         pid, op_ap, insegna, pv, cat, d_in, d_fine, nota_raw = (
             row[0], row[2], row[3], row[4], row[5], row[6], row[7], row[8]
         )
-        footer = f"Op: {op_ap} | Scad: {d_fine}"
+        footer = f"Op: {op_ap} • Scad: {d_fine}"
     else:
         pid, op_ap, op_ch, insegna, pv, cat, d_in, d_fine, nota_raw, d_ch = (
             row[0], row[2], row[3], row[4], row[5], row[6], row[7], row[8], row[9], row[10]
         )
-        footer = f"Chiuso da: {op_ch} il {d_ch}"
+        footer = f"Chiuso da: {op_ch} ({d_ch})"
 
     bg, border, text = get_colori_categoria(cat)
-    nota = (nota_raw[:130] + "...") if nota_raw and len(nota_raw) > 150 else (nota_raw or "")
+    nota = (nota_raw[:140] + "...") if nota_raw and len(nota_raw) > 150 else (nota_raw or "")
     nota_safe = html_lib.escape(nota).replace("\n", "<br>")
     insegna_safe = html_lib.escape(insegna.upper())
     pv_safe = html_lib.escape(pv.upper())
 
-    if tabella == "postit_attivi":
-        c_title, c_btn = st.columns([5, 1])
-        c_title.markdown(
-            f"<div style='background:{border}; color:white; padding:5px 10px; border-radius:6px 6px 0 0; font-size:12px; font-weight:bold;'>#{pid} • {cat.upper()}</div>",
-            unsafe_allow_html=True
-        )
-        if c_btn.button("⚙️", key=f"btn_gest_{pid}", help="Gestisci post-it"):
-            st.session_state.postit_da_gestire = pid
-            st.rerun()
-    else:
-        st.markdown(
-            f"<div style='background:{border}; color:white; padding:5px 10px; border-radius:6px 6px 0 0; font-size:12px; font-weight:bold;'>#{pid} • {cat.upper()} [CHIUSO]</div>",
-            unsafe_allow_html=True
-        )
-
+    # Contenitore unico: bavero laterale sinistro + corpo post-it
     st.markdown(f"""
-    <div style="background:{bg}; border-left:5px solid {border}; border-right:1px solid {border}; border-bottom:1px solid {border}; border-radius:0 0 8px 8px; padding:12px; box-shadow:2px 2px 5px rgba(0,0,0,0.08); font-family:'Segoe UI',sans-serif; min-height:150px; margin-bottom:14px;">
-        <p style="color:{text}; font-size:14px; font-weight:bold; margin:0 0 6px 0;">{insegna_safe} - {pv_safe}</p>
-        <hr style="border:0; border-top:1px solid {border}; margin:5px 0;">
-        <p style="color:#0f172a; font-size:13px; margin:6px 0; min-height:55px;">{nota_safe}</p>
-        <p style="color:#475569; font-size:11px; margin:8px 0 0 0; text-align:right;">{footer}</p>
+    <div style="display:flex; border-radius:10px; overflow:hidden; box-shadow:0 3px 8px rgba(0,0,0,0.12); font-family:'Segoe UI',sans-serif; min-height:175px; border:1px solid {border}40;">
+        <div style="width:14px; background-color:{border}; flex-shrink:0;"></div>
+        <div style="flex:1; background-color:{bg}; padding:12px 14px; display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                    <span style="background:{border}; color:white; font-size:10px; font-weight:700; padding:2px 7px; border-radius:4px; letter-spacing:0.4px;">{cat.upper()}</span>
+                    <span style="color:{text}; font-size:11px; font-weight:700; opacity:0.8;">#{pid}</span>
+                </div>
+                <p style="color:{text}; font-size:15px; font-weight:800; margin:4px 0 6px 0; line-height:1.2;">{insegna_safe} - {pv_safe}</p>
+                <hr style="border:0; border-top:1px solid {border}50; margin:6px 0;">
+                <p style="color:#1e293b; font-size:13px; margin:6px 0; line-height:1.4;">{nota_safe}</p>
+            </div>
+            <p style="color:#475569; font-size:11px; margin:8px 0 0 0; text-align:right; font-weight:500;">{footer}</p>
+        </div>
     </div>
     """, unsafe_allow_html=True)
+
+    # Pulsante nativo compatto agganciato subito sotto al post-it
+    if tabella == "postit_attivi":
+        if st.button(f"⚙️ Gestisci #{pid}", key=f"btn_gest_{pid}", use_container_width=True):
+            st.session_state.postit_da_gestire = pid
+            st.rerun()
+    st.markdown("<div style='margin-bottom:10px;'></div>", unsafe_allow_html=True)
+
 
 def _reset_gestione():
     st.session_state.pop("postit_da_gestire", None)
