@@ -9,11 +9,19 @@ st.set_page_config(page_title="Post-Vis Web", page_icon="📌", layout="wide")
 DB_NAME = "/tmp/postvis.db"
 CATEGORIE = ["URGENTE (Nota Turno)", "Portierato", "Video Ronda", "Inefficienza", "Manutenzione", "PERMANENTE (Consegna)", "Varie"]
 
-# CSS per rimuovere lo spazio tra le colonne
+# CSS per rendere il pulsante sotto il post-it minimale (solo icona, niente bordi)
 st.markdown("""
 <style>
-    .row-widget.stHorizontal {
-        gap: 0 !important;
+    button[kind="tertiary"] {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0px !important;
+        margin: 0px !important;
+        min-width: 20px !important;
+    }
+    button[kind="tertiary"]:hover {
+        background: rgba(0,0,0,0.05) !important;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -119,41 +127,34 @@ def get_colori_categoria(categoria):
     return "#f1f5f9", "#94a3b8", "#1e293b"
 
 def disegna_blocco_postit(row, tabella):
-    """Bavero chiaro con ingranaggio + post-it attaccato."""
+    """UNICO contenitore HTML flex: bavero e post-it fisicamente attaccati."""
     bg, border, text = get_colori_categoria(row[5])
     nota = row[8] if row[8] else ""
     if len(nota) > 150: nota = nota[:130] + "..."
     footer = f"Op: {row[2]} | Scad: {row[7]}" if tabella == "postit_attivi" else f"Chiuso da: {row[3]} il {row[10]}"
     
-    # Due colonne senza spazio tra loro
-    col_bavero, col_postit = st.columns([0.05, 0.95])
-    
-    with col_bavero:
-        # Bavero con STESSO COLORE CHIARO del post-it
-        st.markdown(f'''
-            <div style="background-color: {bg}; border-radius: 8px 0 0 8px; min-height: 180px; 
-                        display: flex; align-items: flex-start; justify-content: center; padding-top: 8px;">
-        ''', unsafe_allow_html=True)
-        # Pulsante nativo con solo l'emoji (niente testo "Gestisci")
-        if st.button("⚙️", key=f"gear_{row[0]}", type="tertiary"):
-            st.session_state.postit_da_gestire = row[0]
-            st.rerun()
-        st.markdown('</div>', unsafe_allow_html=True)
-    
-    with col_postit:
-        # Post-it attaccato al bavero
-        html = f"""
-        <div style="background-color: {bg}; border: 1.5px solid {border}; border-left: none; border-radius: 0 8px 8px 0; 
-                    padding: 12px; min-height: 180px; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); 
-                    font-family: 'Segoe UI', sans-serif;">
+    # 1. Blocco unico attaccato (Bavero scuro + Post-it chiaro)
+    html = f"""
+    <div style="display: flex; border-radius: 8px; overflow: hidden; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); font-family: 'Segoe UI', sans-serif; min-height: 180px;">
+        <div style="width: 20px; background-color: {border}; flex-shrink: 0; display: flex; align-items: flex-start; justify-content: center; padding-top: 8px;">
+            <span style="color: white; font-size: 12px;">⚙️</span>
+        </div>
+        <div style="flex: 1; background-color: {bg}; padding: 12px;">
             <p style="color: {text}; font-size: 14px; font-weight: bold; margin: 0 0 5px 0;">{row[3].upper()} - {row[4].upper()}</p>
             <p style="color: {text}; font-size: 11px; font-weight: bold; margin: 0 0 5px 0;">{row[5].upper()}</p>
             <hr style="border: 0; border-top: 1px solid {border}; margin: 5px 0;">
             <p style="color: #0f172a; font-size: 13px; margin: 5px 0; min-height: 40px;">{nota}</p>
             <p style="color: #475569; font-size: 10px; margin: 5px 0 0 0; text-align: right;">{footer}</p>
         </div>
-        """
-        st.markdown(html, unsafe_allow_html=True)
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
+    
+    # 2. Pulsante SOLO ICONA sotto il blocco, allineato a sinistra (sotto il bavero)
+    # Usa il CSS sopra per essere invisibile tranne per l'icona
+    if st.button("⚙️", key=f"gear_{row[0]}", help="Gestisci post-it", type="tertiary"):
+        st.session_state.postit_da_gestire = row[0]
+        st.rerun()
 
 # ==============================================================================
 # 4. DIALOG MODALE (popup)
@@ -192,17 +193,15 @@ def gestisci_postit(postit_id):
             note = st.text_area("Note operative", value=row[8] or "", height=100)
             col_m1, col_m2 = st.columns(2)
             with col_m1:
-                salva = st.form_submit_button("💾 Salva modifiche", type="primary")
+                if st.form_submit_button("💾 Salva modifiche", type="primary"):
+                    modifica_postit(postit_id, insegna, pv, categoria, data_fine.strftime('%Y-%m-%d'), note, st.session_state.operatore)
+                    del st.session_state.postit_da_gestire
+                    st.success("✅ Modifiche salvate!")
+                    st.rerun()
             with col_m2:
-                annulla = st.form_submit_button("Annulla")
-            if salva:
-                modifica_postit(postit_id, insegna, pv, categoria, data_fine.strftime('%Y-%m-%d'), note, st.session_state.operatore)
-                del st.session_state.postit_da_gestire
-                st.success("✅ Modifiche salvate!")
-                st.rerun()
-            if annulla:
-                del st.session_state.postit_da_gestire
-                st.rerun()
+                if st.form_submit_button("Annulla"):
+                    del st.session_state.postit_da_gestire
+                    st.rerun()
     elif azione == "🗂️ Archivia":
         st.warning(f"Archiviare il post-it #{row[0]}? Verrà spostato nello Storico.")
         col_a1, col_a2 = st.columns(2)
@@ -316,7 +315,6 @@ def main():
                         """
                         st.markdown(html, unsafe_allow_html=True)
 
-        # Apri il dialog se c'è un post-it da gestire
         if 'postit_da_gestire' in st.session_state:
             gestisci_postit(st.session_state.postit_da_gestire)
 
