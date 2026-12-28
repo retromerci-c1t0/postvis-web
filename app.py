@@ -13,13 +13,9 @@ CATEGORIE = [
 ]
 
 def get_conn():
-    conn = libsql.connect(
-        "/tmp/postvis_replica.db",
-        sync_url=st.secrets["TURSO_DATABASE_URL"],
-        auth_token=st.secrets["TURSO_AUTH_TOKEN"]
-    )
-    conn.sync()
-    return conn
+    url = st.secrets["TURSO_DATABASE_URL"].strip()
+    token = st.secrets["TURSO_AUTH_TOKEN"].strip()
+    return libsql.connect(database=url, auth_token=token)
 
 def init_db():
     conn = get_conn()
@@ -44,7 +40,6 @@ def init_db():
         c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('admin', 'ADMIN', 'ATTIVO')")
         c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('mario', 'OPERATORE', 'ATTIVO')")
     conn.commit()
-    conn.sync()
     conn.close()
 
 if "db_initialized" not in st.session_state:
