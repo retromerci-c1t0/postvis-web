@@ -9,6 +9,15 @@ st.set_page_config(page_title="Post-Vis Web", page_icon="📌", layout="wide")
 DB_NAME = "/tmp/postvis.db"
 CATEGORIE = ["URGENTE (Nota Turno)", "Portierato", "Video Ronda", "Inefficienza", "Manutenzione", "PERMANENTE (Consegna)", "Varie"]
 
+# CSS per rimuovere lo spazio tra le colonne
+st.markdown("""
+<style>
+    .row-widget.stHorizontal {
+        gap: 0 !important;
+    }
+</style>
+""", unsafe_allow_html=True)
+
 # ==============================================================================
 # 2. DATABASE
 # ==============================================================================
@@ -110,35 +119,41 @@ def get_colori_categoria(categoria):
     return "#f1f5f9", "#94a3b8", "#1e293b"
 
 def disegna_blocco_postit(row, tabella):
-    """UNICO contenitore HTML flex: bavero stretto rosso scuro + post-it chiaro attaccati."""
+    """Bavero chiaro con ingranaggio + post-it attaccato."""
     bg, border, text = get_colori_categoria(row[5])
     nota = row[8] if row[8] else ""
     if len(nota) > 150: nota = nota[:130] + "..."
     footer = f"Op: {row[2]} | Scad: {row[7]}" if tabella == "postit_attivi" else f"Chiuso da: {row[3]} il {row[10]}"
     
-    # UNICO contenitore flex: bavero e post-it sono fisicamente attaccati
-    html = f"""
-    <div style="display: flex; border-radius: 8px; overflow: hidden; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); font-family: 'Segoe UI', sans-serif; min-height: 180px;">
-        <!-- Bavero stretto rosso scuro -->
-        <div style="width: 20px; background-color: {border}; flex-shrink: 0; display: flex; align-items: flex-start; justify-content: center; padding-top: 8px;">
-            <span style="color: white; font-size: 12px;">⚙️</span>
-        </div>
-        <!-- Post-it chiaro attaccato -->
-        <div style="flex: 1; background-color: {bg}; padding: 12px;">
+    # Due colonne senza spazio tra loro
+    col_bavero, col_postit = st.columns([0.05, 0.95])
+    
+    with col_bavero:
+        # Bavero con STESSO COLORE CHIARO del post-it
+        st.markdown(f'''
+            <div style="background-color: {bg}; border-radius: 8px 0 0 8px; min-height: 180px; 
+                        display: flex; align-items: flex-start; justify-content: center; padding-top: 8px;">
+        ''', unsafe_allow_html=True)
+        # Pulsante nativo con solo l'emoji (niente testo "Gestisci")
+        if st.button("⚙️", key=f"gear_{row[0]}", type="tertiary"):
+            st.session_state.postit_da_gestire = row[0]
+            st.rerun()
+        st.markdown('</div>', unsafe_allow_html=True)
+    
+    with col_postit:
+        # Post-it attaccato al bavero
+        html = f"""
+        <div style="background-color: {bg}; border: 1.5px solid {border}; border-left: none; border-radius: 0 8px 8px 0; 
+                    padding: 12px; min-height: 180px; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); 
+                    font-family: 'Segoe UI', sans-serif;">
             <p style="color: {text}; font-size: 14px; font-weight: bold; margin: 0 0 5px 0;">{row[3].upper()} - {row[4].upper()}</p>
             <p style="color: {text}; font-size: 11px; font-weight: bold; margin: 0 0 5px 0;">{row[5].upper()}</p>
             <hr style="border: 0; border-top: 1px solid {border}; margin: 5px 0;">
             <p style="color: #0f172a; font-size: 13px; margin: 5px 0; min-height: 40px;">{nota}</p>
             <p style="color: #475569; font-size: 10px; margin: 5px 0 0 0; text-align: right;">{footer}</p>
         </div>
-    </div>
-    """
-    st.markdown(html, unsafe_allow_html=True)
-    
-    # Pulsante nativo Streamlit per gestire il post-it (non causa logout)
-    if st.button("Gestisci", key=f"gear_{row[0]}", help="Modifica/Archivia/Elimina"):
-        st.session_state.postit_da_gestire = row[0]
-        st.rerun()
+        """
+        st.markdown(html, unsafe_allow_html=True)
 
 # ==============================================================================
 # 4. DIALOG MODALE (popup)
