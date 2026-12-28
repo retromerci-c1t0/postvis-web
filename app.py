@@ -16,30 +16,37 @@ DB_NAME = "postvis.db"
 def init_db():
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
-    c.execute('''CREATE TABLE IF NOT EXISTS operatori (
+    
+    # 1. CANCELLA LE TABELLE ESISTENTI (Resetta la struttura vecchia sul server)
+    c.execute("DROP TABLE IF EXISTS postit_storico")
+    c.execute("DROP TABLE IF EXISTS cronologia")
+    c.execute("DROP TABLE IF EXISTS postit_attivi")
+    c.execute("DROP TABLE IF EXISTS operatori")
+    
+    # 2. RICREA LE TABELLE CON LA STRUTTURA CORRETTA
+    c.execute('''CREATE TABLE operatori (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT UNIQUE NOT NULL, 
                     ruolo TEXT DEFAULT 'OPERATORE', stato TEXT DEFAULT 'ATTIVO')''')
-    c.execute('''CREATE TABLE IF NOT EXISTS postit_attivi (
+    c.execute('''CREATE TABLE postit_attivi (
                     id INTEGER PRIMARY KEY, stato TEXT DEFAULT 'Aperto', 
                     operatore_apertura TEXT, insegna TEXT, punto_vendita TEXT, 
                     categoria TEXT, data_inizio TEXT, data_fine TEXT, note TEXT)''')
-    c.execute('''CREATE TABLE IF NOT EXISTS postit_storico (
+    c.execute('''CREATE TABLE postit_storico (
                     id INTEGER PRIMARY KEY, stato TEXT DEFAULT 'Chiuso', 
                     operatore_apertura TEXT, operatore_chiusura TEXT,
                     insegna TEXT, punto_vendita TEXT, categoria TEXT, 
                     data_inizio TEXT, data_fine TEXT, note TEXT,
                     data_chiusura TEXT)''')
-    c.execute('''CREATE TABLE IF NOT EXISTS cronologia (
+    c.execute('''CREATE TABLE cronologia (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, id_postit INTEGER, 
                     data_ora TEXT, azione TEXT, dettaglio TEXT, operatore TEXT)''')
-    c.execute("SELECT COUNT(*) FROM operatori")
-    if c.fetchone()[0] == 0:
-        c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('admin', 'ADMIN', 'ATTIVO')")
-        c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('mario', 'OPERATORE', 'ATTIVO')")
+    
+    # 3. INSERISCE GLI OPERATORI DI TEST
+    c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('admin', 'ADMIN', 'ATTIVO')")
+    c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('mario', 'OPERATORE', 'ATTIVO')")
+    
     conn.commit()
     conn.close()
-
-init_db()
 
 # ==============================================================================
 # 3. FUNZIONI LOGICHE
