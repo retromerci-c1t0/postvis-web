@@ -37,7 +37,7 @@ def init_db():
 init_db()
 
 # ==============================================================================
-# 3. FUNZIONI DI SUPPORTO
+# 3. FUNZIONI DI SUPPORTO E LOGICA COLORI (Estratta da GeneraPostItGrafici)
 # ==============================================================================
 def check_login(nome):
     conn = sqlite3.connect(DB_NAME)
@@ -65,6 +65,43 @@ def salva_nuovo_postit(insegna, pv, categoria, data_inizio, data_fine, note, ope
     conn.commit()
     conn.close()
     return new_id
+
+def get_colori_categoria(categoria):
+    """Restituisce (Sfondo, Bordo, Testo) in HEX basandosi sulla logica VBA."""
+    cat = categoria.upper()
+    if "URGENTE" in cat: return "#ffe0e0", "#ef4444", "#7f1d1d"
+    if "PORTIERATO" in cat: return "#dae4ff", "#3b82f6", "#1e3a8a"
+    if "VIDEO RONDA" in cat: return "#eadeff", "#8b5cf6", "#4c1d95"
+    if "INEFFICIENZA" in cat: return "#ffebd2", "#f97316", "#7c2d12"
+    if "MANUTENZIONE" in cat: return "#fff6cc", "#eab308", "#713f12"
+    if "PERMANENTE" in cat: return "#d7f5e1", "#22c55e", "#14532d"
+    return "#f1f5f9", "#94a3b8", "#1e293b"
+
+def disegna_card_postit(row):
+    """Disegna la card HTML/CSS replicando la struttura a 5 paragrafi del VBA."""
+    bg, border, text = get_colori_categoria(row['Categoria'])
+    nota = row['Note'] if row['Note'] else ""
+    if len(nota) > 150: nota = nota[:130] + "... [Leggi tutto]"
+    
+    html = f"""
+    <div style="background-color: {bg}; border: 1.5px solid {border}; border-radius: 8px; 
+                padding: 12px; margin-bottom: 15px; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); font-family: 'Segoe UI', sans-serif;">
+        <p style="color: {text}; font-size: 14px; font-weight: bold; margin: 0 0 5px 0;">
+            {row['Insegna'].upper()} - {row['Punto Vendita'].upper()}
+        </p>
+        <p style="color: {text}; font-size: 11px; font-weight: bold; margin: 0 0 5px 0;">
+            {row['Categoria'].upper()}
+        </p>
+        <hr style="border: 0; border-top: 1px solid {border}; margin: 5px 0;">
+        <p style="color: #0f172a; font-size: 13px; margin: 5px 0; min-height: 40px;">
+            {nota}
+        </p>
+        <p style="color: #475569; font-size: 10px; margin: 5px 0 0 0; text-align: right;">
+            Op: {row['Operatore']} | Scad: {row['Scadenza']}
+        </p>
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
 
 # ==============================================================================
 # 4. INTERFACCIA UTENTE (UI)
@@ -111,7 +148,7 @@ def main():
             with st.form("form_nuovo"):
                 insegna = st.text_input("Insegna / Catena *")
                 pv = st.text_input("Punto Vendita *")
-                categoria = st.selectbox("Categoria *", ["Urgente", "Tecnico", "Consegna Permanente", "Varie"])
+                categoria = st.selectbox("Categoria *", ["URGENTE (Nota Turno)", "Portierato", "Video Ronda", "Inefficienza", "Manutenzione", "PERMANENTE (Consegna)", "Varie"])
                 note = st.text_area("Note operative")
                 
                 submitted = st.form_submit_button("💾 Salva Post-It", type="primary")
@@ -126,15 +163,20 @@ def main():
                     else:
                         st.error("Compila i campi obbligatori (*)")
         else:
-            # TABELLA DATI
+            # GRIGLIA BACHECA
             conn = sqlite3.connect(DB_NAME)
-            df = pd.read_sql_query("SELECT id AS 'ID', insegna AS 'Insegna', punto_vendita AS 'Punto Vendita', categoria AS 'Categoria', data_fine AS 'Scadenza', note AS 'Note' FROM postit_attivi ORDER BY id DESC", conn)
+            df = pd.read_sql_query("SELECT id AS 'ID', insegna AS 'Insegna', punto_vendita AS 'Punto Vendita', categoria AS 'Categoria', data_fine AS 'Scadenza', note AS 'Note', operatore_apertura AS 'Operatore' FROM postit_attivi ORDER BY id DESC", conn)
             conn.close()
             
             if df.empty:
                 st.info("🚧 Nessun post-it attivo in bacheca.")
             else:
-                st.dataframe(df, use_container_width=True, hide_index=True)
+                # Disegna le card in colonne da 3
+                cols = st.columns(3)
+                for index, row in df.iterrows():
+                    col_idx = index % 3
+                    with cols[col_idx]:
+                        disegna_card_postit(row)
 
 if __name__ == "__main__":
     main()
