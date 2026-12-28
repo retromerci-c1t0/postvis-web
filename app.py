@@ -115,7 +115,7 @@ def disegna_card(row, tabella):
     if len(nota) > 150: nota = nota[:130] + "..."
     footer = f"Op: {row[2]} | Scad: {row[7]}" if tabella == "postit_attivi" else f"Chiuso da: {row[3]} il {row[10]}"
     html = f"""
-    <div style="background-color: {bg}; border: 1.5px solid {border}; border-radius: 8px; padding: 12px; margin-bottom: 15px; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); font-family: 'Segoe UI', sans-serif;">
+    <div style="background-color: {bg}; border: 1.5px solid {border}; border-radius: 8px; padding: 12px; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); font-family: 'Segoe UI', sans-serif;">
         <p style="color: {text}; font-size: 14px; font-weight: bold; margin: 0 0 5px 0;">{row[3].upper()} - {row[4].upper()}</p>
         <p style="color: {text}; font-size: 11px; font-weight: bold; margin: 0 0 5px 0;">{row[5].upper()}</p>
         <hr style="border: 0; border-top: 1px solid {border}; margin: 5px 0;">
@@ -125,7 +125,7 @@ def disegna_card(row, tabella):
     st.markdown(html, unsafe_allow_html=True)
 
 # ==============================================================================
-# 4. DIALOG (POPUP MODALE) - Equivalente del doppio-clic VBA
+# 4. DIALOG MODALE (popup)
 # ==============================================================================
 @st.dialog("⚙️ Gestisci Post-it")
 def gestisci_postit(postit_id):
@@ -136,7 +136,7 @@ def gestisci_postit(postit_id):
     conn.close()
     
     if not row:
-        st.error("Post-it non trovato (già archiviato o eliminato)")
+        st.error("Post-it non trovato")
         if 'postit_da_gestire' in st.session_state:
             del st.session_state.postit_da_gestire
         return
@@ -157,7 +157,7 @@ def gestisci_postit(postit_id):
             except ValueError:
                 idx_cat = 0
             categoria = st.selectbox("Categoria", CATEGORIE, index=idx_cat)
-            data_fine = st.date_input("Scadenza", value=datetime.strptime(row[7][:10], '%Y-%m-%d') if row[7] else datetime.now() + timedelta(days=1))
+            data_fine = st.date_input("Scadenza", value=datetime.strptime(row[7][:10], '%Y-%m-%d') if row[7] and len(row[7]) >= 10 else datetime.now() + timedelta(days=1))
             note = st.text_area("Note operative", value=row[8] or "", height=100)
             col_m1, col_m2 = st.columns(2)
             with col_m1:
@@ -186,7 +186,7 @@ def gestisci_postit(postit_id):
                 del st.session_state.postit_da_gestire
                 st.rerun()
     elif azione == "🗑️ Elimina":
-        st.error(f"⚠️ Eliminare DEFINITIVAMENTE il post-it #{row[0]}? Questa azione non è reversibile.")
+        st.error(f"⚠️ Eliminare DEFINITIVAMENTE il post-it #{row[0]}? Azione non reversibile.")
         col_e1, col_e2 = st.columns(2)
         with col_e1:
             if st.button("🗑️ Sì, elimina", type="primary"):
@@ -260,12 +260,14 @@ def main():
                     cols = st.columns(3)
                     for index, row in enumerate(rows):
                         with cols[index % 3]:
+                            # Card pulita
                             disegna_card(row, "postit_attivi")
-                            col_btn = st.columns([4, 1])
-                            with col_btn[1]:
-                                if st.button("⚙️", key=f"act_{row[0]}", help="Modifica/Archivia/Elimina"):
-                                    st.session_state.postit_da_gestire = row[0]
-                                    st.rerun()
+                            # Ingranaggio posizionato SOPRA l'angolo in alto a destra della card
+                            st.markdown(f'<div style="margin-top: -165px; text-align: right; padding-right: 12px; position: relative; z-index: 10;">', unsafe_allow_html=True)
+                            if st.button("⚙️", key=f"act_{row[0]}", help="Gestisci post-it (Modifica/Archivia/Elimina)", type="secondary"):
+                                st.session_state.postit_da_gestire = row[0]
+                                st.rerun()
+                            st.markdown('</div>', unsafe_allow_html=True)
         else:
             st.title("🗄️ Storico Post-It Archiviati")
             rows = get_postits("postit_storico", filtro_cat, ricerca)
