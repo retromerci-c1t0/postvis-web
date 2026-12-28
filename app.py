@@ -1,7 +1,12 @@
 import streamlit as st
-import libsql
+import turso_serverless as turso
 import html as html_lib
 from datetime import datetime, timedelta
+
+def get_conn():
+    url = st.secrets["TURSO_DATABASE_URL"].strip().replace("libsql://", "https://", 1)
+    token = st.secrets["TURSO_AUTH_TOKEN"].strip()
+    return turso.connect(url, auth_token=token)
 
 # ==============================================================================
 # 1. CONFIGURAZIONE E DATABASE CLOUD (TURSO)
@@ -12,12 +17,6 @@ CATEGORIE = [
     "Inefficienza", "Manutenzione", "PERMANENTE (Consegna)", "Varie"
 ]
 
-def get_conn():
-    url = st.secrets["TURSO_DATABASE_URL"].strip()
-    token = st.secrets["TURSO_AUTH_TOKEN"].strip()
-    conn = libsql.connect("/tmp/postvis.db", sync_url=url, auth_token=token)
-    conn.sync()
-    return conn
 
 def init_db():
     try:
