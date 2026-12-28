@@ -260,17 +260,24 @@ def main():
                     cols = st.columns(3)
                     for index, row in enumerate(rows):
                         with cols[index % 3]:
-                            # Riga per l'ingranaggio (spazio vuoto a sinistra, ingranaggio a destra)
-                            col_vuoto, col_ing = st.columns([5, 1])
-                            with col_vuoto:
-                                st.write("")
-                            with col_ing:
-                                if st.button("⚙️", key=f"act_{row[0]}", help="Gestisci post-it"):
-                                    st.session_state.postit_da_gestire = row[0]
-                                    st.rerun()
+                            # Contenitore relativo per sovrapposizione
+                            st.markdown('<div style="position: relative;">', unsafe_allow_html=True)
                             
-                            # La card del post-it
+                            # Pulsante ingranaggio posizionato in alto a destra
+                            st.markdown(f'''
+                                <div style="position: absolute; top: 8px; right: 8px; z-index: 10;">
+                            ''', unsafe_allow_html=True)
+                            
+                            if st.button("⚙️", key=f"act_{row[0]}", help="Gestisci post-it", type="secondary"):
+                                st.session_state.postit_da_gestire = row[0]
+                                st.rerun()
+                            
+                            st.markdown('</div>', unsafe_allow_html=True)
+                            
+                            # Card del post-it
                             disegna_card(row, "postit_attivi")
+                            
+                            st.markdown('</div>', unsafe_allow_html=True)
         else:
             st.title("🗄️ Storico Post-It Archiviati")
             rows = get_postits("postit_storico", filtro_cat, ricerca)
