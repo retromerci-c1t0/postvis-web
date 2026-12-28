@@ -101,7 +101,7 @@ def main():
         st.title("📌 Post-Vis Web - Login Turno")
         st.markdown("---")
         
-        nome_input = st.text_input("Inserisci il tuo nome operatore:", focus=True)
+        nome_input = st.text_input("Inserisci il tuo nome operatore:")
         
         col1, col2 = st.columns([1, 4])
         with col1:
