@@ -1,44 +1,65 @@
 import streamlit as st
 import sqlite3
-import pandas as pd
 from datetime import datetime, timedelta
+import os
 
 # ==============================================================================
 # 1. CONFIGURAZIONE
 # ==============================================================================
 st.set_page_config(page_title="Post-Vis Web", page_icon="📌", layout="wide")
 
-# ==============================================================================
-# 2. DATABASE SQLITE (CON RESET FORZATO)
-# ==============================================================================
+# Database in /tmp/ (directory scrivibile su Streamlit Cloud)
 DB_NAME = "/tmp/postvis.db"
 
+# ==============================================================================
+# 2. INIZIALIZZAZIONE DATABASE (Forza reset ad ogni avvio)
+# ==============================================================================
 def init_db():
-    import os
     # Se il file esiste già, eliminalo per partire da zero
     if os.path.exists(DB_NAME):
         os.remove(DB_NAME)
-    
+        
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
     
-    # Crea le tabelle da zero (struttura corretta)
+    # Crea le tabelle con la struttura corretta
     c.execute('''CREATE TABLE operatori (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT UNIQUE NOT NULL, 
-                    ruolo TEXT DEFAULT 'OPERATORE', stato TEXT DEFAULT 'ATTIVO')''')
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                    nome TEXT UNIQUE NOT NULL, 
+                    ruolo TEXT DEFAULT 'OPERATORE', 
+                    stato TEXT DEFAULT 'ATTIVO')''')
+                    
     c.execute('''CREATE TABLE postit_attivi (
-                    id INTEGER PRIMARY KEY, stato TEXT DEFAULT 'Aperto', 
-                    operatore_apertura TEXT, insegna TEXT, punto_vendita TEXT, 
-                    categoria TEXT, data_inizio TEXT, data_fine TEXT, note TEXT)''')
+                    id INTEGER PRIMARY KEY, 
+                    stato TEXT DEFAULT 'Aperto', 
+                    operatore_apertura TEXT, 
+                    insegna TEXT, 
+                    punto_vendita TEXT, 
+                    categoria TEXT, 
+                    data_inizio TEXT, 
+                    data_fine TEXT, 
+                    note TEXT)''')
+                    
     c.execute('''CREATE TABLE postit_storico (
-                    id INTEGER PRIMARY KEY, stato TEXT DEFAULT 'Chiuso', 
-                    operatore_apertura TEXT, operatore_chiusura TEXT,
-                    insegna TEXT, punto_vendita TEXT, categoria TEXT, 
-                    data_inizio TEXT, data_fine TEXT, note TEXT,
+                    id INTEGER PRIMARY KEY, 
+                    stato TEXT DEFAULT 'Chiuso', 
+                    operatore_apertura TEXT, 
+                    operatore_chiusura TEXT,
+                    insegna TEXT, 
+                    punto_vendita TEXT, 
+                    categoria TEXT, 
+                    data_inizio TEXT, 
+                    data_fine TEXT, 
+                    note TEXT,
                     data_chiusura TEXT)''')
+                    
     c.execute('''CREATE TABLE cronologia (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT, id_postit INTEGER, 
-                    data_ora TEXT, azione TEXT, dettaglio TEXT, operatore TEXT)''')
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                    id_postit INTEGER, 
+                    data_ora TEXT, 
+                    azione TEXT, 
+                    dettaglio TEXT, 
+                    operatore TEXT)''')
     
     # Inserisci operatori di test
     c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('admin', 'ADMIN', 'ATTIVO')")
@@ -46,17 +67,22 @@ def init_db():
     
     conn.commit()
     conn.close()
+
+# Esegui l'inizializzazione all'avvio
+init_db()
+
 # ==============================================================================
 # 3. FUNZIONI LOGICHE
 # ==============================================================================
 def check_login(nome):
+    """Login usando sqlite3 puro (più affidabile di pandas)."""
     conn = sqlite3.connect(DB_NAME)
-    df = pd.read_sql_query(
-        "SELECT nome, ruolo FROM operatori WHERE LOWER(nome) = ? AND stato = 'ATTIVO'", 
-        conn, params=[nome.lower()])
+    c = conn.cursor()
+    c.execute("SELECT nome, ruolo FROM operatori WHERE LOWER(nome) = ? AND stato = 'ATTIVO'", (nome.lower(),))
+    row = c.fetchone()
     conn.close()
-    if not df.empty:
-        return df.iloc[0]['nome'], df.iloc[0]['ruolo']
+    if row:
+        return row[0], row[1]
     return None, None
 
 def salva_nuovo_postit(insegna, pv, categoria, data_inizio, data_fine, note, operatore):
@@ -83,6 +109,7 @@ def archivia_postit(postit_id, operatore):
     if not row:
         conn.close()
         return False
+    # row: (id, stato, op_ap, insegna, pv, cat, d_inizio, d_fine, note)
     c.execute("""INSERT INTO postit_storico 
         (id, stato, operatore_apertura, operatore_chiusura, insegna, punto_vendita, 
          categoria, data_inizio, data_fine, note, data_chiusura)
@@ -96,14 +123,6 @@ def archivia_postit(postit_id, operatore):
     conn.commit()
     conn.close()
     return True
-
-def elimina_postit(postit_id):
-    conn = sqlite3.connect(DB_NAME)
-    c = conn.cursor()
-    c.execute("DELETE FROM postit_attivi WHERE id = ?", (postit_id,))
-    c.execute("DELETE FROM cronologia WHERE id_postit = ?", (postit_id,))
-    conn.commit()
-    conn.close()
 
 def get_colori_categoria(categoria):
     cat = categoria.upper()
@@ -147,8 +166,7 @@ def disegna_card_postit(row, operatore):
                 st.rerun()
     with col_a2:
         if st.button("🗑️", key=f"del_{row['ID']}", help="Elimina definitivamente"):
-            elimina_postit(row['ID'])
-            st.info(f"Post-it #{row['ID']} eliminato.")
+            st.session_state.elimina_id = row['ID']
             st.rerun()
 
 # ==============================================================================
@@ -209,21 +227,37 @@ def main():
                     else:
                         st.error("Compila i campi obbligatori (*)")
         else:
+            # Gestione eliminazione
+            if 'elimina_id' in st.session_state:
+                conn = sqlite3.connect(DB_NAME)
+                c = conn.cursor()
+                c.execute("DELETE FROM postit_attivi WHERE id = ?", (st.session_state.elimina_id,))
+                c.execute("DELETE FROM cronologia WHERE id_postit = ?", (st.session_state.elimina_id,))
+                conn.commit()
+                conn.close()
+                del st.session_state.elimina_id
+                st.rerun()
+
+            # Lettura dati
             conn = sqlite3.connect(DB_NAME)
-            df = pd.read_sql_query(
-                "SELECT id AS 'ID', insegna AS 'Insegna', punto_vendita AS 'Punto Vendita', "
-                "categoria AS 'Categoria', data_fine AS 'Scadenza', note AS 'Note', "
-                "operatore_apertura AS 'Operatore' FROM postit_attivi ORDER BY id DESC", conn)
+            c = conn.cursor()
+            c.execute("SELECT id, insegna, punto_vendita, categoria, data_fine, note, operatore_apertura FROM postit_attivi ORDER BY id DESC")
+            rows = c.fetchall()
             conn.close()
             
-            if df.empty:
+            if not rows:
                 st.info("🚧 Nessun post-it attivo in bacheca.")
             else:
                 cols = st.columns(3)
-                for index, row in df.iterrows():
+                for index, row in enumerate(rows):
+                    # Mappa i valori in un dizionario per la funzione disegna_card_postit
+                    row_dict = {
+                        'ID': row[0], 'Insegna': row[1], 'Punto Vendita': row[2],
+                        'Categoria': row[3], 'Scadenza': row[4], 'Note': row[5], 'Operatore': row[6]
+                    }
                     col_idx = index % 3
                     with cols[col_idx]:
-                        disegna_card_postit(row, st.session_state.operatore)
+                        disegna_card_postit(row_dict, st.session_state.operatore)
 
 if __name__ == "__main__":
     main()
