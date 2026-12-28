@@ -11,7 +11,7 @@ st.set_page_config(page_title="Post-Vis Web", page_icon="📌", layout="wide")
 # ==============================================================================
 # 2. DATABASE SQLITE (CON RESET FORZATO)
 # ==============================================================================
-   DB_NAME = "/tmp/postvis.db"
+DB_NAME = "/tmp/postvis.db"
 
 def init_db():
     import os
