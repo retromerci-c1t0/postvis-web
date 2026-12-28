@@ -15,21 +15,17 @@ DB_NAME = "/tmp/postvis.db"
 # 2. INIZIALIZZAZIONE DATABASE (Forza reset ad ogni avvio)
 # ==============================================================================
 def init_db():
-    # Se il file esiste già, eliminalo per partire da zero
-    if os.path.exists(DB_NAME):
-        os.remove(DB_NAME)
-        
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
     
-    # Crea le tabelle con la struttura corretta
-    c.execute('''CREATE TABLE operatori (
+    # Crea le tabelle SOLO se non esistono (non cancella i dati)
+    c.execute('''CREATE TABLE IF NOT EXISTS operatori (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, 
                     nome TEXT UNIQUE NOT NULL, 
                     ruolo TEXT DEFAULT 'OPERATORE', 
                     stato TEXT DEFAULT 'ATTIVO')''')
                     
-    c.execute('''CREATE TABLE postit_attivi (
+    c.execute('''CREATE TABLE IF NOT EXISTS postit_attivi (
                     id INTEGER PRIMARY KEY, 
                     stato TEXT DEFAULT 'Aperto', 
                     operatore_apertura TEXT, 
@@ -40,7 +36,7 @@ def init_db():
                     data_fine TEXT, 
                     note TEXT)''')
                     
-    c.execute('''CREATE TABLE postit_storico (
+    c.execute('''CREATE TABLE IF NOT EXISTS postit_storico (
                     id INTEGER PRIMARY KEY, 
                     stato TEXT DEFAULT 'Chiuso', 
                     operatore_apertura TEXT, 
@@ -53,7 +49,7 @@ def init_db():
                     note TEXT,
                     data_chiusura TEXT)''')
                     
-    c.execute('''CREATE TABLE cronologia (
+    c.execute('''CREATE TABLE IF NOT EXISTS cronologia (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, 
                     id_postit INTEGER, 
                     data_ora TEXT, 
@@ -61,16 +57,14 @@ def init_db():
                     dettaglio TEXT, 
                     operatore TEXT)''')
     
-    # Inserisci operatori di test
-    c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('admin', 'ADMIN', 'ATTIVO')")
-    c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('mario', 'OPERATORE', 'ATTIVO')")
+    # Inserisci operatori di test SOLO se la tabella è vuota
+    c.execute("SELECT COUNT(*) FROM operatori")
+    if c.fetchone()[0] == 0:
+        c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('admin', 'ADMIN', 'ATTIVO')")
+        c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('mario', 'OPERATORE', 'ATTIVO')")
     
     conn.commit()
     conn.close()
-
-# Esegui l'inizializzazione all'avvio
-init_db()
-
 # ==============================================================================
 # 3. FUNZIONI LOGICHE
 # ==============================================================================
