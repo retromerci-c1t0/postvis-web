@@ -115,12 +115,11 @@ def disegna_card(row, tabella):
     if len(nota) > 150: nota = nota[:130] + "..."
     footer = f"Op: {row[2]} | Scad: {row[7]}" if tabella == "postit_attivi" else f"Chiuso da: {row[3]} il {row[10]}"
     
-    # La card con margine negativo per salire sopra il pulsante e spaziatore interno
+    # Card con padding-top di 50px per fare spazio all'ingranaggio
     html = f"""
     <div style="background-color: {bg}; border: 1.5px solid {border}; border-radius: 8px; 
-                padding: 10px 12px 12px 12px; margin-top: -42px; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); 
+                padding: 50px 12px 12px 12px; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); 
                 font-family: 'Segoe UI', sans-serif;">
-        <div style="height: 32px;"></div>
         <p style="color: {text}; font-size: 14px; font-weight: bold; margin: 0 0 5px 0;">{row[3].upper()} - {row[4].upper()}</p>
         <p style="color: {text}; font-size: 11px; font-weight: bold; margin: 0 0 5px 0;">{row[5].upper()}</p>
         <hr style="border: 0; border-top: 1px solid {border}; margin: 5px 0;">
@@ -265,15 +264,15 @@ def main():
                     cols = st.columns(3)
                     for index, row in enumerate(rows):
                         with cols[index % 3]:
-                            # 1. Disegna prima il pulsante (occupa il suo spazio in alto a destra)
-                            col_vuoto, col_ing = st.columns([0.85, 0.15])
-                            with col_ing:
-                                if st.button("⚙️", key=f"act_{row[0]}", help="Gestisci post-it"):
-                                    st.session_state.postit_da_gestire = row[0]
-                                    st.rerun()
-                            
-                            # 2. Disegna la card che "sale" sopra lo spazio del pulsante
+                            # 1. Disegna la card (con 50px di spazio vuoto in alto)
                             disegna_card(row, "postit_attivi")
+                            
+                            # 2. Disegna il pulsante e tiralo su di 52px per farlo entrare nello spazio vuoto
+                            st.markdown('<div style="margin-top: -52px; text-align: right; padding-right: 15px; position: relative; z-index: 100;">', unsafe_allow_html=True)
+                            if st.button("⚙️", key=f"act_{row[0]}", help="Gestisci post-it"):
+                                st.session_state.postit_da_gestire = row[0]
+                                st.rerun()
+                            st.markdown('</div>', unsafe_allow_html=True)
         else:
             st.title("🗄️ Storico Post-It Archiviati")
             rows = get_postits("postit_storico", filtro_cat, ricerca)
