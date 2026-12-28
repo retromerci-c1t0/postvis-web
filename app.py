@@ -109,25 +109,43 @@ def get_colori_categoria(categoria):
     if "PERMANENTE" in cat: return "#d7f5e1", "#22c55e", "#14532d"
     return "#f1f5f9", "#94a3b8", "#1e293b"
 
-def disegna_card(row, tabella):
-    """Post-it unico con ingranaggio integrato in alto a destra."""
+def disegna_bavero_e_card(row, tabella):
+    """Disegna il bavero colorato e il post-it attaccato in due colonne native."""
     bg, border, text = get_colori_categoria(row[5])
     nota = row[8] if row[8] else ""
     if len(nota) > 150: nota = nota[:130] + "..."
     footer = f"Op: {row[2]} | Scad: {row[7]}" if tabella == "postit_attivi" else f"Chiuso da: {row[3]} il {row[10]}"
     
-    html = f"""
-    <div style="position: relative; background-color: {bg}; border: 1.5px solid {border}; border-radius: 8px; 
-                padding: 12px 35px 12px 12px; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); 
-                font-family: 'Segoe UI', sans-serif; margin-bottom: 15px;">
-        <p style="color: {text}; font-size: 14px; font-weight: bold; margin: 0 0 5px 0;">{row[3].upper()} - {row[4].upper()}</p>
-        <p style="color: {text}; font-size: 11px; font-weight: bold; margin: 0 0 5px 0;">{row[5].upper()}</p>
-        <hr style="border: 0; border-top: 1px solid {border}; margin: 5px 0;">
-        <p style="color: #0f172a; font-size: 13px; margin: 5px 0; min-height: 40px;">{nota}</p>
-        <p style="color: #475569; font-size: 10px; margin: 5px 0 0 0; text-align: right;">{footer}</p>
-    </div>
-    """
-    st.markdown(html, unsafe_allow_html=True)
+    # 1. Colonna Bavero (Frame colorato)
+    col_bavero, col_postit = st.columns([0.06, 0.94])
+    
+    with col_bavero:
+        # Div colorato con il colore del bordo, arrotondato a sinistra
+        st.markdown(f'''
+            <div style="background-color: {border}; border-radius: 8px 0 0 8px; height: 100%; min-height: 160px; 
+                        display: flex; align-items: flex-start; justify-content: center; padding-top: 12px;">
+        ''', unsafe_allow_html=True)
+        # Pulsante nativo (non causa logout), solo icona, trasparente
+        if st.button("⚙️", key=f"gear_{row[0]}", help="Gestisci post-it", type="tertiary"):
+            st.session_state.postit_da_gestire = row[0]
+            st.rerun()
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    # 2. Colonna Post-it (Attaccato al bavero)
+    with col_postit:
+        # Post-it con bordo sinistro piatto per continuità visiva
+        html = f"""
+        <div style="background-color: {bg}; border: 1.5px solid {border}; border-left: none; border-radius: 0 8px 8px 0; 
+                    padding: 12px; min-height: 160px; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); 
+                    font-family: 'Segoe UI', sans-serif;">
+            <p style="color: {text}; font-size: 14px; font-weight: bold; margin: 0 0 5px 0;">{row[3].upper()} - {row[4].upper()}</p>
+            <p style="color: {text}; font-size: 11px; font-weight: bold; margin: 0 0 5px 0;">{row[5].upper()}</p>
+            <hr style="border: 0; border-top: 1px solid {border}; margin: 5px 0;">
+            <p style="color: #0f172a; font-size: 13px; margin: 5px 0; min-height: 40px;">{nota}</p>
+            <p style="color: #475569; font-size: 10px; margin: 5px 0 0 0; text-align: right;">{footer}</p>
+        </div>
+        """
+        st.markdown(html, unsafe_allow_html=True)
 
 # ==============================================================================
 # 4. DIALOG MODALE (popup)
@@ -265,16 +283,7 @@ def main():
                     cols = st.columns(3)
                     for index, row in enumerate(rows):
                         with cols[index % 3]:
-                            # Disegna prima il pulsante (in una micro-colonna a destra)
-                            col_spazio, col_gear = st.columns([0.92, 0.08])
-                            with col_gear:
-                                if st.button("⚙️", key=f"gear_{row[0]}", help="Gestisci post-it", type="tertiary", use_container_width=True):
-                                    st.session_state.postit_da_gestire = row[0]
-                                    st.rerun()
-                            
-                            # Disegna il post-it con margine negativo per farlo salire sopra il pulsante
-                            disegna_card(row, "postit_attivi")
-                            st.markdown('<div style="margin-top: -180px; position: relative; z-index: 10;"></div>', unsafe_allow_html=True)
+                            disegna_bavero_e_card(row, "postit_attivi")
         else:
             st.title("🗄️ Storico Post-It Archiviati")
             rows = get_postits("postit_storico", filtro_cat, ricerca)
@@ -284,7 +293,21 @@ def main():
                 cols = st.columns(3)
                 for index, row in enumerate(rows):
                     with cols[index % 3]:
-                        disegna_card(row, "postit_storico")
+                        # Per lo storico non serve il bavero cliccabile, disegniamo solo la card
+                        bg, border, text = get_colori_categoria(row[5])
+                        nota = row[8] if row[8] else ""
+                        if len(nota) > 150: nota = nota[:130] + "..."
+                        html = f"""
+                        <div style="background-color: {bg}; border: 1.5px solid {border}; border-radius: 8px; 
+                                    padding: 12px; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); font-family: 'Segoe UI', sans-serif;">
+                            <p style="color: {text}; font-size: 14px; font-weight: bold; margin: 0 0 5px 0;">{row[3].upper()} - {row[4].upper()}</p>
+                            <p style="color: {text}; font-size: 11px; font-weight: bold; margin: 0 0 5px 0;">{row[5].upper()}</p>
+                            <hr style="border: 0; border-top: 1px solid {border}; margin: 5px 0;">
+                            <p style="color: #0f172a; font-size: 13px; margin: 5px 0; min-height: 40px;">{nota}</p>
+                            <p style="color: #475569; font-size: 10px; margin: 5px 0 0 0; text-align: right;">Chiuso da: {row[3]} il {row[10]}</p>
+                        </div>
+                        """
+                        st.markdown(html, unsafe_allow_html=True)
 
         # Apri il dialog se c'è un post-it da gestire
         if 'postit_da_gestire' in st.session_state:
