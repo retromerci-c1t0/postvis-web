@@ -15,7 +15,9 @@ CATEGORIE = [
 def get_conn():
     url = st.secrets["TURSO_DATABASE_URL"].strip()
     token = st.secrets["TURSO_AUTH_TOKEN"].strip()
-    return libsql.connect(url, auth_token=token)
+    conn = libsql.connect("/tmp/postvis.db", sync_url=url, auth_token=token)
+    conn.sync()
+    return conn
 
 def init_db():
     try:
