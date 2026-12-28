@@ -17,13 +17,13 @@ def init_db():
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
     
-    # 1. CANCELLA LE TABELLE ESISTENTI (Resetta la struttura vecchia sul server)
+    # RESET AGGRESSIVO: Cancella le tabelle esistenti per forzare la nuova struttura
     c.execute("DROP TABLE IF EXISTS postit_storico")
     c.execute("DROP TABLE IF EXISTS cronologia")
     c.execute("DROP TABLE IF EXISTS postit_attivi")
     c.execute("DROP TABLE IF EXISTS operatori")
     
-    # 2. RICREA LE TABELLE CON LA STRUTTURA CORRETTA
+    # Ricrea con la struttura CORRETTA a 11 colonne
     c.execute('''CREATE TABLE operatori (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT UNIQUE NOT NULL, 
                     ruolo TEXT DEFAULT 'OPERATORE', stato TEXT DEFAULT 'ATTIVO')''')
@@ -41,7 +41,7 @@ def init_db():
                     id INTEGER PRIMARY KEY AUTOINCREMENT, id_postit INTEGER, 
                     data_ora TEXT, azione TEXT, dettaglio TEXT, operatore TEXT)''')
     
-    # 3. INSERISCE GLI OPERATORI DI TEST
+    # Reinserisce i dati di test
     c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('admin', 'ADMIN', 'ATTIVO')")
     c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES ('mario', 'OPERATORE', 'ATTIVO')")
     
