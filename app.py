@@ -9,29 +9,6 @@ st.set_page_config(page_title="Post-Vis Web", page_icon="📌", layout="wide")
 DB_NAME = "/tmp/postvis.db"
 CATEGORIE = ["URGENTE (Nota Turno)", "Portierato", "Video Ronda", "Inefficienza", "Manutenzione", "PERMANENTE (Consegna)", "Varie"]
 
-# CSS per rimuovere lo spazio tra le colonne
-st.markdown("""
-<style>
-    .stColumns > div[data-testid="column"] {
-        padding: 0 !important;
-        margin: 0 !important;
-    }
-    .stColumns {
-        gap: 0 !important;
-    }
-    button[kind="tertiary"] {
-        background: transparent !important;
-        border: none !important;
-        box-shadow: none !important;
-        padding: 0 !important;
-        margin: 0 !important;
-        color: white !important;
-        font-size: 14px !important;
-        font-weight: bold !important;
-    }
-</style>
-""", unsafe_allow_html=True)
-
 # ==============================================================================
 # 2. DATABASE
 # ==============================================================================
@@ -133,40 +110,28 @@ def get_colori_categoria(categoria):
     return "#f1f5f9", "#94a3b8", "#1e293b"
 
 def disegna_blocco_postit(row, tabella):
-    """Bavero con ingranaggio cliccabile + post-it attaccati."""
+    """UNICO blocco HTML: bavero con link cliccabile ✱ + post-it attaccati."""
     bg, border, text = get_colori_categoria(row[5])
     nota = row[8] if row[8] else ""
     if len(nota) > 150: nota = nota[:130] + "..."
     footer = f"Op: {row[2]} | Scad: {row[7]}" if tabella == "postit_attivi" else f"Chiuso da: {row[3]} il {row[10]}"
     
-    # Due colonne senza spazio tra loro
-    col_bavero, col_postit = st.columns([0.05, 0.95])
-    
-    with col_bavero:
-        # Bavero con pulsante ingranaggio cliccabile dentro
-        st.markdown(f'''
-            <div style="background-color: {border}; border-radius: 8px 0 0 8px; min-height: 180px; 
-                        display: flex; align-items: flex-start; justify-content: center; padding-top: 8px;">
-        ''', unsafe_allow_html=True)
-        if st.button("✱", key=f"gear_{row[0]}", help="Gestisci post-it", type="tertiary"):
-            st.session_state.postit_da_gestire = row[0]
-            st.rerun()
-        st.markdown('</div>', unsafe_allow_html=True)
-    
-    with col_postit:
-        # Post-it attaccato al bavero
-        html = f"""
-        <div style="background-color: {bg}; border: 1.5px solid {border}; border-left: none; border-radius: 0 8px 8px 0; 
-                    padding: 12px; min-height: 180px; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); 
-                    font-family: 'Segoe UI', sans-serif;">
+    # UNICO blocco flex: bavero con link cliccabile + post-it
+    html = f"""
+    <div style="display: flex; border-radius: 8px; overflow: hidden; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); font-family: 'Segoe UI', sans-serif; min-height: 180px;">
+        <div style="width: 20px; background-color: {border}; flex-shrink: 0; display: flex; align-items: flex-start; justify-content: center; padding-top: 8px;">
+            <a href="?action=gestisci&id={row[0]}" style="color: white; font-size: 14px; font-weight: bold; text-decoration: none; cursor: pointer;">✱</a>
+        </div>
+        <div style="flex: 1; background-color: {bg}; padding: 12px;">
             <p style="color: {text}; font-size: 14px; font-weight: bold; margin: 0 0 5px 0;">{row[3].upper()} - {row[4].upper()}</p>
             <p style="color: {text}; font-size: 11px; font-weight: bold; margin: 0 0 5px 0;">{row[5].upper()}</p>
             <hr style="border: 0; border-top: 1px solid {border}; margin: 5px 0;">
             <p style="color: #0f172a; font-size: 13px; margin: 5px 0; min-height: 40px;">{nota}</p>
             <p style="color: #475569; font-size: 10px; margin: 5px 0 0 0; text-align: right;">{footer}</p>
         </div>
-        """
-        st.markdown(html, unsafe_allow_html=True)
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
 
 # ==============================================================================
 # 4. DIALOG MODALE (popup)
@@ -245,6 +210,13 @@ def gestisci_postit(postit_id):
 # 5. INTERFACCIA PRINCIPALE
 # ==============================================================================
 def main():
+    # Controlla se c'è un parametro action nella URL
+    params = st.query_params
+    if "action" in params and params["action"] == "gestisci" and "id" in params:
+        postit_id = int(params["id"])
+        st.session_state.postit_da_gestire = postit_id
+        st.query_params.clear()
+    
     if 'operatore' not in st.session_state:
         st.title("📌 Post-Vis Web - Login Turno")
         nome_input = st.text_input("Inserisci il tuo nome operatore:")
