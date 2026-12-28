@@ -1,2 +1,3 @@
-turso-serverless
+psycopg2-binary
+
 
