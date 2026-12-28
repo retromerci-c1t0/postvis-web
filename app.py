@@ -110,21 +110,29 @@ def get_colori_categoria(categoria):
     return "#f1f5f9", "#94a3b8", "#1e293b"
 
 def disegna_card(row, tabella):
+    """Disegna il post-it con margine cliccabile integrato."""
     bg, border, text = get_colori_categoria(row[5])
     nota = row[8] if row[8] else ""
     if len(nota) > 150: nota = nota[:130] + "..."
     footer = f"Op: {row[2]} | Scad: {row[7]}" if tabella == "postit_attivi" else f"Chiuso da: {row[3]} il {row[10]}"
     
-    # Card con bordo sinistro piatto per "attaccarsi" al bavero
+    # Post-it come unico blocco HTML con margine cliccabile a sinistra
     html = f"""
-    <div style="background-color: {bg}; border: 1.5px solid {border}; border-left: none; border-radius: 0 8px 8px 0; 
-                padding: 12px; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); font-family: 'Segoe UI', sans-serif;">
-        <p style="color: {text}; font-size: 14px; font-weight: bold; margin: 0 0 5px 0;">{row[3].upper()} - {row[4].upper()}</p>
-        <p style="color: {text}; font-size: 11px; font-weight: bold; margin: 0 0 5px 0;">{row[5].upper()}</p>
-        <hr style="border: 0; border-top: 1px solid {border}; margin: 5px 0;">
-        <p style="color: #0f172a; font-size: 13px; margin: 5px 0; min-height: 40px;">{nota}</p>
-        <p style="color: #475569; font-size: 10px; margin: 5px 0 0 0; text-align: right;">{footer}</p>
-    </div>"""
+    <div style="display: flex; border: 1.5px solid {border}; border-radius: 8px; overflow: hidden; box-shadow: 2px 2px 5px rgba(0,0,0,0.1); font-family: 'Segoe UI', sans-serif; margin-bottom: 15px;">
+        <!-- Margine cliccabile (bavero) -->
+        <a href="?action=gestisci&id={row[0]}" style="width: 35px; background-color: {border}; cursor: pointer; text-decoration: none; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+            <span style="color: white; font-size: 18px;">⚙️</span>
+        </a>
+        <!-- Contenuto del post-it -->
+        <div style="flex: 1; background-color: {bg}; padding: 12px;">
+            <p style="color: {text}; font-size: 14px; font-weight: bold; margin: 0 0 5px 0;">{row[3].upper()} - {row[4].upper()}</p>
+            <p style="color: {text}; font-size: 11px; font-weight: bold; margin: 0 0 5px 0;">{row[5].upper()}</p>
+            <hr style="border: 0; border-top: 1px solid {border}; margin: 5px 0;">
+            <p style="color: #0f172a; font-size: 13px; margin: 5px 0; min-height: 40px;">{nota}</p>
+            <p style="color: #475569; font-size: 10px; margin: 5px 0 0 0; text-align: right;">{footer}</p>
+        </div>
+    </div>
+    """
     st.markdown(html, unsafe_allow_html=True)
 
 # ==============================================================================
@@ -206,6 +214,14 @@ def gestisci_postit(postit_id):
 # 5. INTERFACCIA PRINCIPALE
 # ==============================================================================
 def main():
+    # Controllo query params per il click sul margine
+    params = st.query_params
+    if "action" in params and params["action"] == "gestisci":
+        postit_id = int(params["id"])
+        st.session_state.postit_da_gestire = postit_id
+        st.query_params.clear()  # Pulisco i params per evitare loop
+        st.rerun()
+    
     if 'operatore' not in st.session_state:
         st.title("📌 Post-Vis Web - Login Turno")
         nome_input = st.text_input("Inserisci il tuo nome operatore:")
@@ -263,18 +279,7 @@ def main():
                     cols = st.columns(3)
                     for index, row in enumerate(rows):
                         with cols[index % 3]:
-                            # SOLUZIONE BAVERO: Due colonne native, niente CSS tricks
-                            col_bavero, col_contenuto = st.columns([0.12, 0.88])
-                            
-                            with col_bavero:
-                                # Il "bavero" sensibile al tocco
-                                if st.button("⚙️", key=f"act_{row[0]}", help="Gestisci post-it", use_container_width=True):
-                                    st.session_state.postit_da_gestire = row[0]
-                                    st.rerun()
-                            
-                            with col_contenuto:
-                                # Il post-it attaccato al bavero
-                                disegna_card(row, "postit_attivi")
+                            disegna_card(row, "postit_attivi")
         else:
             st.title("🗄️ Storico Post-It Archiviati")
             rows = get_postits("postit_storico", filtro_cat, ricerca)
