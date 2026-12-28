@@ -88,8 +88,8 @@ def archivia_postit(postit_id, operatore):
     c.execute("""INSERT INTO postit_storico 
         (id, stato, operatore_apertura, operatore_chiusura, insegna, punto_vendita, 
          categoria, data_inizio, data_fine, note, data_chiusura)
-        VALUES (?, 'Chiuso', ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (row[0], row[2], operatore, row[3], row[4], row[5], row[6], row[7], row[8], 
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (row[0], 'Chiuso', row[2], operatore, row[3], row[4], row[5], row[6], row[7], row[8], 
          datetime.now().strftime('%d/%m/%Y %H:%M')))
     c.execute("""INSERT INTO cronologia (id_postit, data_ora, azione, dettaglio, operatore)
         VALUES (?, ?, 'CHIUSURA', 'Archiviato da operatore', ?)""",
