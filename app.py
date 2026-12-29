@@ -112,8 +112,13 @@ def disegna_card_postit(row, is_archiviato=False):
         st.session_state.dialog_azioni_arch = is_archiviato
         st.session_state.pop("sub_azione_ticket", None)
         st.rerun()
+
 @st.fragment(run_every="5m")
 def render_bacheca_h24():
+    for k, default in [("g1", True), ("g2", False), ("g3", False), ("g4", False)]:
+        if k not in st.session_state:
+            st.session_state[k] = default
+
     attivi_all = get_tutti_postit("postit_attivi")
     storico_all = get_tutti_postit("postit_storico")
     scaduti_tot = sum(1 for r in attivi_all if is_postit_scaduto(r[5], r[7], False))
