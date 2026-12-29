@@ -13,15 +13,16 @@ st.set_page_config(page_title="Post-Vis Web", page_icon="📌", layout="wide")
 
 def get_colori_postit(cat, is_archiviato, is_scaduto):
     if is_archiviato:
-        return "#e2e8f0", "#94a3b8", "#334155", "1.5px"
+        return "#e2e8f0", "#64748b", "#1e293b", "1.5px"
     c = (cat or "").upper()
-    if "URGENTE" in c: bg, bd, tx = "#ffe0e0", "#ef4444", "#7f1d1d"
-    elif "PORTIERATO" in c: bg, bd, tx = "#daecff", "#3b82f6", "#1e3a8a"
-    elif "VIDEO RONDA" in c: bg, bd, tx = "#eadeff", "#8b5cf6", "#4c1d95"
-    elif "INEFFICIENZA" in c: bg, bd, tx = "#ffebd2", "#f97316", "#7c2d12"
-    elif "MANUTENZIONE" in c: bg, bd, tx = "#fff6cc", "#eab308", "#713f12"
-    elif "PERMANENTE" in c: bg, bd, tx = "#d7f5e1", "#22c55e", "#14532d"
-    else: bg, bd, tx = "#f1f5f9", "#94a3b8", "#1e293b"
+    # Colori FLUO brillanti stile veri post-it
+    if "URGENTE" in c: bg, bd, tx = "#fda4af", "#e11d48", "#881337"       # Rosa/Corallo Fluo
+    elif "PORTIERATO" in c: bg, bd, tx = "#7dd3fc", "#0284c7", "#0c4a6e"  # Azzurro Fluo
+    elif "VIDEO RONDA" in c: bg, bd, tx = "#d8b4fe", "#9333ea", "#4c1d95" # Viola/Lilla Fluo
+    elif "INEFFICIENZA" in c: bg, bd, tx = "#fdba74", "#ea580c", "#7c2d12"# Arancio Fluo
+    elif "MANUTENZIONE" in c: bg, bd, tx = "#fef08a", "#ca8a04", "#713f12"# Giallo Post-it Fluo
+    elif "PERMANENTE" in c: bg, bd, tx = "#86efac", "#16a34a", "#14532d"  # Verde Lime Fluo
+    else: bg, bd, tx = "#f1f5f9", "#64748b", "#1e293b"
     if is_scaduto:
         return bg, "#dc2626", tx, "3.5px"
     return bg, bd, tx, "1.5px"
@@ -56,15 +57,18 @@ def disegna_card_postit(row, is_archiviato=False):
     nota_safe = html_lib.escape(nota).replace("\n", " ")
     titolo_sito = html_lib.escape(f"{'[ARCHIVIATO] ' if is_archiviato else ''}{insegna.upper()} - {pv.upper()}")
     badge = html_lib.escape(cat.upper() + (f" • [{sottocat.upper()}]" if sottocat else ""))
-    footer_col = "#dc2626" if scaduto else "#475569"
+    footer_col = "#dc2626" if scaduto else "#1e293b"
     key_pfx = f"st_{pid}" if is_archiviato else f"at_{pid}"
 
-    # Tasto più alto e sostanzioso, tangente senza coprire Operatore/Scadenza, spazio verticale compatto
+    # Elimina il gap vuoto di Streamlit tra le card in verticale per pareggiare la distanza orizzontale
     st.markdown(f"""
     <style>
+    div[data-testid="stColumn"] > div > div[data-testid="stVerticalBlock"] {{
+        gap: 0.75rem !important;
+    }}
     .st-key-click_{key_pfx} {{
         margin-top: -12px !important;
-        margin-bottom: 2px !important;
+        margin-bottom: 0px !important;
     }}
     .st-key-click_{key_pfx} button {{
         background-color: {bg} !important;
@@ -72,7 +76,7 @@ def disegna_card_postit(row, is_archiviato=False):
         border: {weight} solid {border} !important;
         border-top: 1px dashed {border} !important;
         border-radius: 0 0 10px 10px !important;
-        font-weight: 700 !important;
+        font-weight: 800 !important;
         font-size: 13px !important;
         padding: 6px 12px !important;
         min-height: 36px !important;
@@ -91,13 +95,13 @@ def disegna_card_postit(row, is_archiviato=False):
         <div>
             <div style="display:flex; justify-content:space-between; align-items:center;">
                 <span style="color:{text}; font-size:14px; font-weight:800;">{titolo_sito}</span>
-                <span style="color:{text}; font-size:11px; font-weight:700; opacity:0.75;">#{pid}</span>
+                <span style="color:{text}; font-size:11px; font-weight:700; opacity:0.8;">#{pid}</span>
             </div>
             <p style="color:{text}; font-size:10.5px; font-weight:700; margin:3px 0 6px 0;">{badge}</p>
             <hr style="border:0; border-top:1px solid {border}; margin:5px 0;">
             <p style="color:#0f172a; font-size:13px; margin:6px 0; line-height:1.4;">{nota_safe}</p>
         </div>
-        <p style="color:{footer_col}; font-size:11px; font-weight:{'700' if scaduto else '500'}; margin:10px 0 0 0; text-align:right;">
+        <p style="color:{footer_col}; font-size:11px; font-weight:{'700' if scaduto else '600'}; margin:10px 0 0 0; text-align:right;">
             Op: {op_ap} &nbsp;|&nbsp; {str_scad}
         </p>
     </div>
