@@ -59,6 +59,31 @@ def disegna_card_postit(row, is_archiviato=False):
     footer_col = "#dc2626" if scaduto else "#475569"
     key_pfx = f"st_{pid}" if is_archiviato else f"at_{pid}"
 
+    # Bottone tangente alla base del post-it, angoli superiori dritti e colore identico al post-it
+    st.markdown(f"""
+    <style>
+    .st-key-click_{key_pfx} {{
+        margin-top: -16px !important;
+        margin-bottom: 14px !important;
+    }}
+    .st-key-click_{key_pfx} button {{
+        background-color: {bg} !important;
+        color: {text} !important;
+        border: {weight} solid {border} !important;
+        border-top: 1px dashed {border} !important;
+        border-radius: 0 0 10px 10px !important;
+        font-weight: 700 !important;
+        font-size: 12px !important;
+        padding: 4px 10px !important;
+        min-height: 30px !important;
+    }}
+    .st-key-click_{key_pfx} button:hover {{
+        filter: brightness(0.94) !important;
+        color: {text} !important;
+    }}
+    </style>
+    """, unsafe_allow_html=True)
+
     st.markdown(f"""
     <div style="background:{bg}; border:{weight} solid {border}; border-bottom:none; border-radius:10px 10px 0 0;
                 padding:12px 14px 8px 14px; font-family:'Segoe UI',sans-serif; min-height:152px;
@@ -84,7 +109,8 @@ def disegna_card_postit(row, is_archiviato=False):
         st.session_state.dialog_azioni_arch = is_archiviato
         st.session_state.pop("sub_azione_ticket", None)
         st.rerun()
-    st.markdown("<div style='margin-bottom:8px;'></div>", unsafe_allow_html=True)
+
+
 def main():
     if "toast_msg" in st.session_state:
         st.toast(st.session_state.pop("toast_msg"))
