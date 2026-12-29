@@ -75,26 +75,30 @@ def frm_postit_dialog(row=None):
         return
 
     c1, c2 = st.columns(2)
-    idx_ins = insegne.index(row[3]) if is_edit and row[3] in insegne else 0
-    insegna = c1.selectbox("Famiglia / Insegna *", insegne, index=idx_ins)
+    val_ins_orig = str(row[3]).strip() if is_edit and row[3] else ""
+    idx_ins = next((i for i, x in enumerate(insegne) if x.strip().lower() == val_ins_orig.lower()), 0)
+    insegna = c1.selectbox("Famiglia / Insegna *", insegne, index=idx_ins, key=f"sel_ins_{pid}")
+
     negozi = get_negozi_attivi(insegna)
     if not negozi:
         c2.warning("Nessun PV attivo per questa Famiglia. Aggiungilo dal box sopra.")
         return
-    idx_pv = negozi.index(row[4]) if is_edit and row[4] in negozi else 0
-    pv = c2.selectbox("Punto Vendita / Sito *", negozi, index=idx_pv)
+    val_pv_orig = str(row[4]).strip() if is_edit and row[4] else ""
+    idx_pv = next((i for i, x in enumerate(negozi) if x.strip().lower() == val_pv_orig.lower()), 0)
+    pv = c2.selectbox("Punto Vendita / Sito *", negozi, index=idx_pv, key=f"sel_pv_{pid}_{insegna}")
+
     c3, c4 = st.columns(2)
     idx_cat = CATEGORIE.index(row[5]) if is_edit and row[5] in CATEGORIE else 0
-    categoria = c3.selectbox("Categoria Intervento *", CATEGORIE, index=idx_cat)
+    categoria = c3.selectbox("Categoria Intervento *", CATEGORIE, index=idx_cat, key=f"sel_cat_{pid}")
 
     is_tecnico = categoria in GRUPPO_2
     sottocat = ""
     if is_tecnico:
         tipologie = get_tipologie_guasti_attive()
         idx_tip = tipologie.index(row[9]) if is_edit and len(row) > 9 and row[9] in tipologie else 0
-        sottocat = c4.selectbox("Tipologia Guasto Tecnico *", tipologie, index=idx_tip) if tipologie else ""
+        sottocat = c4.selectbox("Tipologia Guasto Tecnico *", tipologie, index=idx_tip, key=f"sel_tip_{pid}") if tipologie else ""
     else:
-        c4.text_input("Tipologia Guasto Tecnico:", value="Non prevista per questa categoria", disabled=True)
+        c4.text_input("Tipologia Guasto Tecnico:", value="Non prevista per questa categoria", disabled=True, key=f"dis_tip_{pid}")
 
     ore_list = [f"{h:02d}" for h in range(24)]
     min_list = ["00", "30"]
@@ -107,14 +111,14 @@ def frm_postit_dialog(row=None):
 
     st.markdown("**Inizio (Data - Ora : Min)**")
     ci1, ci2, ci3 = st.columns([2, 1, 1])
-    d_in = ci1.date_input("Data Inizio", value=dt_in_def.date(), label_visibility="collapsed")
-    h_in = ci2.selectbox("Ora Inizio", ore_list, index=dt_in_def.hour, label_visibility="collapsed")
-    m_in = ci3.selectbox("Min Inizio", min_list, index=0 if dt_in_def.minute < 30 else 1, label_visibility="collapsed")
+    d_in = ci1.date_input("Data Inizio", value=dt_in_def.date(), label_visibility="collapsed", key=f"din_{pid}")
+    h_in = ci2.selectbox("Ora Inizio", ore_list, index=dt_in_def.hour, label_visibility="collapsed", key=f"hin_{pid}")
+    m_in = ci3.selectbox("Min Inizio", min_list, index=0 if dt_in_def.minute < 30 else 1, label_visibility="collapsed", key=f"min_{pid}")
 
     is_perm = (categoria == "PERMANENTE (Consegna)")
     st.markdown("**Scadenza (Data - Ora : Min)**")
     if is_perm:
-        st.text_input("Scadenza", value="PERMANENTE", disabled=True, label_visibility="collapsed")
+        st.text_input("Scadenza", value="PERMANENTE", disabled=True, label_visibility="collapsed", key=f"perm_{pid}")
         str_fine = "PERMANENTE"
     else:
         try:
@@ -122,19 +126,19 @@ def frm_postit_dialog(row=None):
         except ValueError:
             dt_fi_def = now_dt + timedelta(days=1)
         cf1, cf2, cf3 = st.columns([2, 1, 1])
-        d_fi = cf1.date_input("Data Fine", value=dt_fi_def.date(), label_visibility="collapsed")
-        h_fi = cf2.selectbox("Ora Fine", ore_list, index=dt_fi_def.hour, label_visibility="collapsed")
-        m_fi = cf3.selectbox("Min Fine", min_list, index=0 if dt_fi_def.minute < 30 else 1, label_visibility="collapsed")
+        d_fi = cf1.date_input("Data Fine", value=dt_fi_def.date(), label_visibility="collapsed", key=f"dfi_{pid}")
+        h_fi = cf2.selectbox("Ora Fine", ore_list, index=dt_fi_def.hour, label_visibility="collapsed", key=f"hfi_{pid}")
+        m_fi = cf3.selectbox("Min Fine", min_list, index=0 if dt_fi_def.minute < 30 else 1, label_visibility="collapsed", key=f"mfi_{pid}")
         str_fine = f"{d_fi.strftime('%d/%m/%Y')} {h_fi}:{m_fi}"
 
-    note = st.text_area("Descrizione / Note Operative *", value=row[8] if is_edit else "", height=100)
+    note = st.text_area("Descrizione / Note Operative *", value=row[8] if is_edit else "", height=100, key=f"note_{pid}")
     lung = len(note)
     st.caption(f"Visibili in bacheca: {lung} / 150 caratteri" if lung <= 150 else f"⚠️ {lung} caratteri (in bacheca solo i primi 150)")
 
-    motivo_mod = st.text_input("Cosa hai modificato / aggiornato? (per cronologia)", placeholder="Es. Aggiornamento nota") if is_edit else ""
+    motivo_mod = st.text_input("Cosa hai modificato / aggiornato? (per cronologia)", placeholder="Es. Aggiornamento nota", key=f"mot_{pid}") if is_edit else ""
 
     b1, b2 = st.columns(2)
-    if b1.button("💾 SALVA POST-IT", type="primary", use_container_width=True):
+    if b1.button("💾 SALVA POST-IT", type="primary", use_container_width=True, key=f"save_{pid}"):
         if not note.strip():
             st.error("Inserisci la Descrizione / Note Operative.")
             return
@@ -149,9 +153,10 @@ def frm_postit_dialog(row=None):
         st.session_state.toast_msg = "✅ Operazione completata e registrata in cronologia!"
         _reset_dialogs()
         st.rerun()
-    if b2.button("ANNULLA", use_container_width=True):
+    if b2.button("ANNULLA", use_container_width=True, key=f"canc_{pid}"):
         _reset_dialogs()
         st.rerun()
+
 
 @st.dialog("🎫 Dettaglio e Azioni Ticket", width="large", on_dismiss=_reset_dialogs)
 def frm_azioni_dialog(row, is_archiviato=False):
