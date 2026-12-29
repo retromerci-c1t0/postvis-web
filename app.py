@@ -1,309 +1,248 @@
 import streamlit as st
-import psycopg2
 import html as html_lib
-from datetime import datetime, timedelta
+from datetime import datetime
+from db import (
+    GRUPPO_1, GRUPPO_2, GRUPPO_3, now_it,
+    check_login, get_tutti_postit, get_insegne_attive, get_negozi_attivi,
+    genera_verbale_fine_turno
+)
+from dialogs import frm_postit_dialog, frm_azioni_dialog
+from admin_panel import render_admin_panel
 
-# ==============================================================================
-# 1. CONFIGURAZIONE E CONNESSIONE SUPABASE
-# ==============================================================================
 st.set_page_config(page_title="Post-Vis Web", page_icon="📌", layout="wide")
-CATEGORIE = [
-    "URGENTE (Nota Turno)", "Portierato", "Video Ronda",
-    "Inefficienza", "Manutenzione", "PERMANENTE (Consegna)", "Varie"
-]
 
-def get_conn():
+def get_colori_postit(cat, is_archiviato, is_scaduto):
+    if is_archiviato:
+        return "#e2e8f0", "#94a3b8", "#334155", "1.5px"
+    c = (cat or "").upper()
+    if "URGENTE" in c: bg, bd, tx = "#ffe0e0", "#ef4444", "#7f1d1d"
+    elif "PORTIERATO" in c: bg, bd, tx = "#daecff", "#3b82f6", "#1e3a8a"
+    elif "VIDEO RONDA" in c: bg, bd, tx = "#eadeff", "#8b5cf6", "#4c1d95"
+    elif "INEFFICIENZA" in c: bg, bd, tx = "#ffebd2", "#f97316", "#7c2d12"
+    elif "MANUTENZIONE" in c: bg, bd, tx = "#fff6cc", "#eab308", "#713f12"
+    elif "PERMANENTE" in c: bg, bd, tx = "#d7f5e1", "#22c55e", "#14532d"
+    else: bg, bd, tx = "#f1f5f9", "#94a3b8", "#1e293b"
+    if is_scaduto:
+        return bg, "#dc2626", tx, "3px"
+    return bg, bd, tx, "1.5px"
+
+def is_postit_scaduto(cat, data_fine, is_archiviato):
+    if is_archiviato or cat == "PERMANENTE (Consegna)" or str(data_fine).upper() == "PERMANENTE":
+        return False
     try:
-        return psycopg2.connect(st.secrets["DATABASE_URL"].strip())
-    except Exception as e:
-        st.error(f"Errore connessione Database: {type(e).__name__} - {e}")
-        st.stop()
+        return datetime.strptime(str(data_fine), '%d/%m/%Y %H:%M') < now_it()
+    except ValueError:
+        return False
 
-# ==============================================================================
-# 2. FUNZIONI LOGICHE (CRUD)
-# ==============================================================================
-def check_login(nome):
-    conn = get_conn()
-    c = conn.cursor()
-    c.execute("SELECT nome, ruolo FROM operatori WHERE LOWER(nome) = %s AND stato = 'ATTIVO'", (nome.lower(),))
-    row = c.fetchone()
-    conn.close()
-    return (row[0], row[1]) if row else (None, None)
-
-def get_postits(tabella, filtro_cat, ricerca):
-    if tabella not in ["postit_attivi", "postit_storico"]:
-        return []
-    conn = get_conn()
-    c = conn.cursor()
-    query = f"SELECT * FROM {tabella} WHERE 1=1"
-    params = []
-    if filtro_cat:
-        query += f" AND categoria IN ({','.join(['%s']*len(filtro_cat))})"
-        params.extend(filtro_cat)
-    if ricerca:
-        query += " AND (insegna ILIKE %s OR punto_vendita ILIKE %s OR note ILIKE %s)"
-        params.extend([f"%{ricerca}%"] * 3)
-    c.execute(query + " ORDER BY id DESC", params)
-    rows = c.fetchall()
-    conn.close()
-    return rows
-
-def salva_nuovo_postit(insegna, pv, categoria, data_inizio, data_fine, note, operatore):
-    conn = get_conn()
-    c = conn.cursor()
-    c.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM (SELECT id FROM postit_attivi UNION ALL SELECT id FROM postit_storico) AS t")
-    new_id = c.fetchone()[0]
-    c.execute("INSERT INTO postit_attivi VALUES (%s, 'Aperto', %s, %s, %s, %s, %s, %s, %s)",
-              (new_id, operatore, insegna, pv, categoria, data_inizio, data_fine, note))
-    c.execute("INSERT INTO cronologia (id_postit, data_ora, azione, dettaglio, operatore) VALUES (%s, %s, 'APERTURA', %s, %s)",
-              (new_id, datetime.now().strftime('%d/%m/%Y %H:%M'), note, operatore))
-    conn.commit()
-    conn.close()
-    return new_id
-
-def modifica_postit(postit_id, insegna, pv, categoria, data_fine, note, operatore):
-    conn = get_conn()
-    c = conn.cursor()
-    c.execute("UPDATE postit_attivi SET insegna=%s, punto_vendita=%s, categoria=%s, data_fine=%s, note=%s WHERE id=%s",
-              (insegna, pv, categoria, data_fine, note, postit_id))
-    c.execute("INSERT INTO cronologia (id_postit, data_ora, azione, dettaglio, operatore) VALUES (%s, %s, 'MODIFICA', %s, %s)",
-              (postit_id, datetime.now().strftime('%d/%m/%Y %H:%M'), f"Note: {note[:50]}", operatore))
-    conn.commit()
-    conn.close()
-
-def archivia_postit(postit_id, operatore):
-    conn = get_conn()
-    c = conn.cursor()
-    c.execute("SELECT * FROM postit_attivi WHERE id = %s", (postit_id,))
-    row = c.fetchone()
-    if row:
-        ora = datetime.now().strftime('%d/%m/%Y %H:%M')
-        c.execute("INSERT INTO postit_storico VALUES (%s, 'Chiuso', %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                  (row[0], row[2], operatore, row[3], row[4], row[5], row[6], row[7], row[8], ora))
-        c.execute("INSERT INTO cronologia (id_postit, data_ora, azione, dettaglio, operatore) VALUES (%s, %s, 'CHIUSURA', 'Archiviato', %s)",
-                  (postit_id, ora, operatore))
-        c.execute("DELETE FROM postit_attivi WHERE id = %s", (postit_id,))
-    conn.commit()
-    conn.close()
-
-def elimina_postit(postit_id):
-    conn = get_conn()
-    c = conn.cursor()
-    c.execute("DELETE FROM postit_attivi WHERE id = %s", (postit_id,))
-    c.execute("DELETE FROM cronologia WHERE id_postit = %s", (postit_id,))
-    conn.commit()
-    conn.close()
-# ==============================================================================
-# 3. COLORI, CARD E DIALOG MODALE
-# ==============================================================================
-def get_colori_categoria(categoria):
-    cat = (categoria or "").upper()
-    if "URGENTE" in cat: return "#ffe0e0", "#ef4444", "#7f1d1d"
-    if "PORTIERATO" in cat: return "#dae4ff", "#3b82f6", "#1e3a8a"
-    if "VIDEO RONDA" in cat: return "#eadeff", "#8b5cf6", "#4c1d95"
-    if "INEFFICIENZA" in cat: return "#ffebd2", "#f97316", "#7c2d12"
-    if "MANUTENZIONE" in cat: return "#fff6cc", "#eab308", "#713f12"
-    if "PERMANENTE" in cat: return "#d7f5e1", "#22c55e", "#14532d"
-    return "#f1f5f9", "#94a3b8", "#1e293b"
-
-def disegna_blocco_postit(row, tabella):
-    if tabella == "postit_attivi":
-        pid, op_ap, insegna, pv, cat, d_in, d_fine, nota_raw = (
-            row[0], row[2], row[3], row[4], row[5], row[6], row[7], row[8]
+def disegna_card_postit(row, is_archiviato=False):
+    if is_archiviato:
+        pid, op_ap, op_ch, insegna, pv, cat, d_in, d_fine, nota_raw, d_ch, sottocat = (
+            row[0], row[2], row[3], row[4], row[5], row[6], row[7], row[8], row[9], row[10], row[11]
         )
-        footer = f"Op: {op_ap} • Scad: {d_fine}"
+        str_scad = f"Chiuso: {d_ch}"
+        scaduto = False
     else:
-        pid, op_ap, op_ch, insegna, pv, cat, d_in, d_fine, nota_raw, d_ch = (
-            row[0], row[2], row[3], row[4], row[5], row[6], row[7], row[8], row[9], row[10]
+        pid, op_ap, insegna, pv, cat, d_in, d_fine, nota_raw, sottocat = (
+            row[0], row[2], row[3], row[4], row[5], row[6], row[7], row[8], row[9]
         )
-        footer = f"Chiuso da: {op_ch} ({d_ch})"
+        scaduto = is_postit_scaduto(cat, d_fine, False)
+        if cat == "PERMANENTE (Consegna)" or str(d_fine).upper() == "PERMANENTE":
+            str_scad = "PERMANENTE"
+        else:
+            str_scad = f"{'🚨 SCADUTO ' if scaduto else 'Scad: '}{d_fine}"
 
-    bg, border, text = get_colori_categoria(cat)
-    nota = (nota_raw[:140] + "...") if nota_raw and len(nota_raw) > 150 else (nota_raw or "")
-    nota_safe = html_lib.escape(nota).replace("\n", "<br>")
-    insegna_safe = html_lib.escape(insegna.upper())
-    pv_safe = html_lib.escape(pv.upper())
+    bg, border, text, weight = get_colori_postit(cat, is_archiviato, scaduto)
+    nota = (nota_raw[:130] + "... [Leggi tutto]") if nota_raw and len(nota_raw) > 150 else (nota_raw or "")
+    nota_safe = html_lib.escape(nota).replace("\n", " ")
+    titolo_sito = html_lib.escape(f"{'[ARCHIVIATO] ' if is_archiviato else ''}{insegna.upper()} - {pv.upper()}")
+    badge = html_lib.escape(cat.upper() + (f" • [{sottocat.upper()}]" if sottocat else ""))
+    footer_col = "#dc2626" if scaduto else "#475569"
 
-    # Contenitore unico: bavero laterale sinistro + corpo post-it
+    key_pfx = f"st_{pid}" if is_archiviato else f"at_{pid}"
     st.markdown(f"""
-    <div style="display:flex; border-radius:10px; overflow:hidden; box-shadow:0 3px 8px rgba(0,0,0,0.12); font-family:'Segoe UI',sans-serif; min-height:175px; border:1px solid {border}40;">
-        <div style="width:14px; background-color:{border}; flex-shrink:0;"></div>
-        <div style="flex:1; background-color:{bg}; padding:12px 14px; display:flex; flex-direction:column; justify-content:space-between;">
-            <div>
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                    <span style="background:{border}; color:white; font-size:10px; font-weight:700; padding:2px 7px; border-radius:4px; letter-spacing:0.4px;">{cat.upper()}</span>
-                    <span style="color:{text}; font-size:11px; font-weight:700; opacity:0.8;">#{pid}</span>
-                </div>
-                <p style="color:{text}; font-size:15px; font-weight:800; margin:4px 0 6px 0; line-height:1.2;">{insegna_safe} - {pv_safe}</p>
-                <hr style="border:0; border-top:1px solid {border}50; margin:6px 0;">
-                <p style="color:#1e293b; font-size:13px; margin:6px 0; line-height:1.4;">{nota_safe}</p>
-            </div>
-            <p style="color:#475569; font-size:11px; margin:8px 0 0 0; text-align:right; font-weight:500;">{footer}</p>
-        </div>
-    </div>
+    <style>
+    div[data-testid="stVerticalBlock"]:has(> div.element-container #anchor-{key_pfx}) {{
+        position: relative; border-radius: 10px; margin-bottom: 14px; transition: transform 0.12s ease;
+    }}
+    div[data-testid="stVerticalBlock"]:has(> div.element-container #anchor-{key_pfx}):hover {{
+        transform: translateY(-2px);
+    }}
+    div[data-testid="stVerticalBlock"]:has(> div.element-container #anchor-{key_pfx}) div.stButton {{
+        position: absolute; inset: 0; z-index: 10; margin: 0 !important;
+    }}
+    div[data-testid="stVerticalBlock"]:has(> div.element-container #anchor-{key_pfx}) div.stButton button {{
+        width: 100% !important; height: 100% !important; opacity: 0 !important; cursor: pointer !important;
+    }}
+    </style>
     """, unsafe_allow_html=True)
 
-    # Pulsante nativo compatto agganciato subito sotto al post-it
-    if tabella == "postit_attivi":
-        if st.button(f"⚙️ Gestisci #{pid}", key=f"btn_gest_{pid}", use_container_width=True):
-            st.session_state.postit_da_gestire = pid
+    with st.container():
+        st.markdown(f'<div id="anchor-{key_pfx}" style="display:none;"></div>', unsafe_allow_html=True)
+        st.markdown(f"""
+        <div style="background:{bg}; border:{weight} solid {border}; border-radius:10px; padding:12px 14px;
+                    box-shadow:0 3px 8px rgba(0,0,0,0.14); font-family:'Segoe UI',sans-serif; min-height:168px;
+                    display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span style="color:{text}; font-size:14px; font-weight:800;">{titolo_sito}</span>
+                    <span style="color:{text}; font-size:11px; font-weight:700; opacity:0.75;">#{pid}</span>
+                </div>
+                <p style="color:{text}; font-size:10.5px; font-weight:700; margin:3px 0 5px 0;">{badge}</p>
+                <hr style="border:0; border-top:1px solid {border}; margin:5px 0;">
+                <p style="color:#0f172a; font-size:13px; margin:6px 0; line-height:1.35;">{nota_safe}</p>
+            </div>
+            <p style="color:{footer_col}; font-size:11px; font-weight:{'700' if scaduto else '500'}; margin:8px 0 0 0; text-align:right;">
+                Op: {op_ap} &nbsp;|&nbsp; {str_scad}
+            </p>
+        </div>
+        """, unsafe_allow_html=True)
+        if st.button("Apri", key=f"click_{key_pfx}"):
+            st.session_state.dialog_azioni_id = pid
+            st.session_state.dialog_azioni_arch = is_archiviato
+            st.session_state.pop("sub_azione_ticket", None)
             st.rerun()
-    st.markdown("<div style='margin-bottom:10px;'></div>", unsafe_allow_html=True)
-
-
-def _reset_gestione():
-    st.session_state.pop("postit_da_gestire", None)
-
-@st.dialog("⚙️ Gestisci Post-it", on_dismiss=_reset_gestione)
-def gestisci_postit(postit_id):
-    conn = get_conn()
-    c = conn.cursor()
-    c.execute("SELECT * FROM postit_attivi WHERE id = %s", (postit_id,))
-    row = c.fetchone()
-    conn.close()
-    if not row:
-        _reset_gestione()
-        return
-
-    st.write(f"**ID #{row[0]}** | {row[5]} — **{row[3]}** ({row[4]})")
-    azione = st.radio("Azione:", ["✏️ Modifica", "🗂️ Archivia", "🗑️ Elimina"], horizontal=True)
-
-    if azione == "✏️ Modifica":
-        try:
-            default_date = datetime.strptime(str(row[7])[:10], '%Y-%m-%d').date()
-        except (ValueError, TypeError):
-            default_date = (datetime.now() + timedelta(days=1)).date()
-        with st.form("form_modifica"):
-            insegna = st.text_input("Insegna *", value=row[3] or "")
-            pv = st.text_input("Punto Vendita *", value=row[4] or "")
-            idx_cat = CATEGORIE.index(row[5]) if row[5] in CATEGORIE else 0
-            categoria = st.selectbox("Categoria", CATEGORIE, index=idx_cat)
-            data_fine = st.date_input("Scadenza", value=default_date)
-            note = st.text_area("Note operative", value=row[8] or "", height=90)
-            c1, c2 = st.columns(2)
-            if c1.form_submit_button("💾 Salva", type="primary", use_container_width=True) and insegna.strip() and pv.strip():
-                modifica_postit(postit_id, insegna.strip(), pv.strip(), categoria, data_fine.strftime('%Y-%m-%d'), note, st.session_state.operatore)
-                st.session_state.toast_msg = "✅ Modifiche salvate!"
-                _reset_gestione()
-                st.rerun()
-            if c2.form_submit_button("Annulla", use_container_width=True):
-                _reset_gestione()
-                st.rerun()
-    elif azione == "🗂️ Archivia":
-        st.warning(f"Spostare #{row[0]} nello Storico?")
-        c1, c2 = st.columns(2)
-        if c1.button("✅ Conferma", type="primary", use_container_width=True):
-            archivia_postit(postit_id, st.session_state.operatore)
-            st.session_state.toast_msg = f"🗂️ Post-it #{row[0]} archiviato!"
-            _reset_gestione()
-            st.rerun()
-        if c2.button("Annulla", key="ann_a", use_container_width=True):
-            _reset_gestione()
-            st.rerun()
-    elif azione == "🗑️ Elimina":
-        st.error(f"Eliminare DEFINITIVAMENTE #{row[0]}?")
-        c1, c2 = st.columns(2)
-        if c1.button("🗑️ Elimina", type="primary", use_container_width=True):
-            elimina_postit(postit_id)
-            st.session_state.toast_msg = f"🗑️ Post-it #{row[0]} eliminato."
-            _reset_gestione()
-            st.rerun()
-        if c2.button("Annulla", key="ann_e", use_container_width=True):
-            _reset_gestione()
-            st.rerun()
-# ==============================================================================
-# 4. INTERFACCIA PRINCIPALE
-# ==============================================================================
 def main():
     if "toast_msg" in st.session_state:
         st.toast(st.session_state.pop("toast_msg"))
 
-    if 'operatore' not in st.session_state:
-        st.title("📌 Post-Vis Web - Login Turno")
+    if "operatore" not in st.session_state:
+        st.title("📌 Post-Vis Web — Centrale Operativa")
         with st.form("login_form"):
-            nome_input = st.text_input("Inserisci il tuo nome operatore:")
+            nome_in = st.text_input("Inserisci il tuo nome operatore:")
             if st.form_submit_button("Conferma Login", type="primary"):
-                if not nome_input.strip():
-                    st.error("⚠️ Il nome operatore non può essere vuoto.")
+                op_uff, ruolo = check_login(nome_in)
+                if op_uff:
+                    st.session_state.operatore = op_uff
+                    st.session_state.ruolo = ruolo
+                    st.session_state.inizio_turno = now_it()
+                    st.session_state.g1, st.session_state.g2, st.session_state.g3 = True, False, False
+                    st.session_state.vista_corrente = "bacheca"
+                    st.rerun()
                 else:
-                    nome_uff, ruolo = check_login(nome_input.strip())
-                    if nome_uff:
-                        st.session_state.operatore = nome_uff
-                        st.session_state.ruolo = ruolo
-                        st.session_state.inizio_turno = datetime.now()
-                        st.rerun()
-                    else:
-                        st.error("❌ Operatore non trovato. Prova con 'mario' o 'admin'.")
+                    st.error("❌ Operatore non trovato o cessato.")
         return
 
-    col_h1, col_h2, col_h3 = st.columns([2, 2, 1])
-    col_h1.subheader(f"👤 {st.session_state.operatore}")
-    col_h2.caption(f"{st.session_state.ruolo} | Inizio: {st.session_state.inizio_turno.strftime('%d/%m %H:%M')}")
-    if col_h3.button("🚪 Esci", use_container_width=True):
+    attivi_all = get_tutti_postit("postit_attivi")
+    scaduti_tot = sum(1 for r in attivi_all if is_postit_scaduto(r[5], r[7], False))
+
+    # --- PLANCIA SUPERIORE ---
+    h1, h2, h3, h4, h5 = st.columns([2.2, 1.3, 1.3, 1.3, 1.2])
+    h1.markdown(f"### 👤 {st.session_state.operatore} `({st.session_state.ruolo})`")
+    if scaduti_tot > 0:
+        h1.error(f"🚨 **{scaduti_tot} POST-IT SCADUTI** da verificare in bacheca!")
+    if h2.button("➕ NUOVO POST-IT", type="primary", use_container_width=True):
+        st.session_state.dialog_postit_id = 0
+        st.rerun()
+    if h3.button("🛠️ MANUTENZIONE", use_container_width=True):
+        if st.session_state.ruolo == "ADMIN":
+            st.session_state.vista_corrente = "admin" if st.session_state.get("vista_corrente") == "bacheca" else "bacheca"
+            st.rerun()
+        else:
+            st.warning("Accesso riservato al profilo ADMIN.")
+    if h4.button("🔄 CAMBIO TURNO", use_container_width=True):
         st.session_state.clear()
         st.rerun()
-    st.markdown("---")
+    if h5.button("🚪 FINE TURNO", use_container_width=True):
+        st.session_state.conferma_uscita = True
+        st.rerun()
 
-    st.sidebar.title("🔍 Navigazione e Filtri")
-    vista = st.sidebar.radio("Cosa vuoi vedere?", ["📋 Post-it Attivi", "🗄️ Storico Archiviato"])
-    filtro_cat = st.sidebar.multiselect("Filtra per Categoria", CATEGORIE)
-    ricerca = st.sidebar.text_input("Cerca Insegna, PV o Note...")
-
-    if vista == "📋 Post-it Attivi":
-        st.title("📋 Bacheca Post-It Attivi")
-        if not st.session_state.get('mostra_form', False):
-            if st.button("➕ Nuovo Post-It", use_container_width=True, type="primary"):
-                st.session_state.mostra_form = True
+    # Conferma Fine Turno + Verbale .txt
+    if st.session_state.get("conferma_uscita"):
+        with st.container(border=True):
+            st.warning(f"Confermi l'uscita di **{st.session_state.operatore}** e la generazione del Verbale di Fine Turno?")
+            u1, u2 = st.columns(2)
+            if u1.button("✅ Conferma e Genera Verbale", type="primary", use_container_width=True):
+                verbale = genera_verbale_fine_turno(st.session_state.operatore, st.session_state.inizio_turno)
+                st.session_state.verbale_pronto = verbale
+                st.session_state.conferma_uscita = False
+                st.rerun()
+            if u2.button("Annulla", use_container_width=True):
+                st.session_state.conferma_uscita = False
                 st.rerun()
 
-        if st.session_state.get('mostra_form', False):
-            st.info("Inserimento Nuovo Post-It")
-            with st.form("form_nuovo"):
-                c1, c2 = st.columns(2)
-                insegna = c1.text_input("Insegna / Catena *")
-                pv = c2.text_input("Punto Vendita *")
-                cat = c1.selectbox("Categoria *", CATEGORIE)
-                scadenza = c2.date_input("Scadenza *", value=datetime.now() + timedelta(days=1))
-                note = st.text_area("Note operative")
-                b1, b2 = st.columns(2)
-                if b1.form_submit_button("💾 Salva Post-It", type="primary", use_container_width=True):
-                    if insegna.strip() and pv.strip() and cat:
-                        salva_nuovo_postit(
-                            insegna.strip(), pv.strip(), cat,
-                            datetime.now().strftime('%Y-%m-%d %H:%M'),
-                            scadenza.strftime('%Y-%m-%d'), note, st.session_state.operatore
-                        )
-                        st.session_state.mostra_form = False
-                        st.session_state.toast_msg = "📌 Nuovo Post-it creato!"
-                        st.rerun()
-                    else:
-                        st.error("Compila i campi obbligatori (*)")
-                if b2.form_submit_button("❌ Annulla", use_container_width=True):
-                    st.session_state.mostra_form = False
-                    st.rerun()
-        else:
-            rows = get_postits("postit_attivi", filtro_cat, ricerca)
-            if not rows:
-                st.info("🚧 Nessun post-it attivo con questi filtri.")
-            else:
-                cols = st.columns(3)
-                for index, row in enumerate(rows):
-                    with cols[index % 3]:
-                        disegna_blocco_postit(row, "postit_attivi")
-    else:
-        st.title("🗄️ Storico Post-It Archiviati")
-        rows = get_postits("postit_storico", filtro_cat, ricerca)
-        if not rows:
-            st.info("🗄️ Nessun post-it archiviato con questi filtri.")
-        else:
-            cols = st.columns(3)
-            for index, row in enumerate(rows):
-                with cols[index % 3]:
-                    disegna_blocco_postit(row, "postit_storico")
+    if "verbale_pronto" in st.session_state:
+        st.success("✅ Verbale di Fine Turno registrato!")
+        st.text_area("Riepilogo Consegna:", value=st.session_state.verbale_pronto, height=220)
+        d1, d2 = st.columns(2)
+        d1.download_button("📥 Scarica Verbale (.TXT)", st.session_state.verbale_pronto,
+                           file_name=f"Verbale_{now_it().strftime('%Y-%m-%d_%H-%M')}_{st.session_state.operatore}.txt",
+                           type="primary", use_container_width=True)
+        if d2.button("Chiudi Sessione", use_container_width=True):
+            st.session_state.clear()
+            st.rerun()
+        return
 
-    if 'postit_da_gestire' in st.session_state:
-        gestisci_postit(st.session_state.postit_da_gestire)
+    st.divider()
+    if st.session_state.get("vista_corrente") == "admin":
+        render_admin_panel()
+        return
+
+    # --- FILTRI RICERCA (PV E TESTO) ---
+    f1, f2, f3, f4 = st.columns([1.5, 1.5, 2, 1])
+    insegne = ["Tutte le Insegne"] + get_insegne_attive()
+    sel_ins = f1.selectbox("Filtra Insegna:", insegne)
+    negozi = ["Tutti i PV"] + (get_negozi_attivi(sel_ins) if sel_ins != "Tutte le Insegne" else [])
+    sel_pv = f2.selectbox("Filtra Punto Vendita:", negozi)
+    ricerca = f3.text_input("🔍 Cerca Testo (sito, nota, operatore)...")
+    ha_filtro = (sel_ins != "Tutte le Insegne" or sel_pv != "Tutti i PV" or bool(ricerca.strip()))
+    includi_storico = f4.checkbox("Includi Archiviati", value=False, disabled=not ha_filtro)
+
+    def match_filtro(r, is_st=False):
+        ins_v, pv_v, cat_v, op_v, nota_v = (r[4], r[5], r[6], r[2], r[9]) if is_st else (r[3], r[4], r[5], r[2], r[8])
+        if sel_ins != "Tutte le Insegne" and ins_v != sel_ins: return False
+        if sel_pv != "Tutti i PV" and pv_v != sel_pv: return False
+        if ricerca.strip():
+            blob = f"{ins_v} {pv_v} {cat_v} {op_v} {nota_v}".upper()
+            if ricerca.strip().upper() not in blob: return False
+        return True
+
+    filtrati_attivi = [r for r in attivi_all if match_filtro(r, False)]
+    c1_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_1)
+    c2_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_2)
+    c3_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_3)
+
+    # --- 3 TASTI GRUPPO OPERATIVO ---
+    b1, b2, b3 = st.columns(3)
+    if b1.button(f"{'🟢' if st.session_state.g1 else '⚪'} OPERATIVI ({c1_cnt})", use_container_width=True):
+        st.session_state.g1 = not st.session_state.g1; st.rerun()
+    if b2.button(f"{'🟡' if st.session_state.g2 else '⚪'} TECNICI ({c2_cnt})", use_container_width=True):
+        st.session_state.g2 = not st.session_state.g2; st.rerun()
+    if b3.button(f"{'🔵' if st.session_state.g3 else '⚪'} CONSEGNE / VARIE ({c3_cnt})", use_container_width=True):
+        st.session_state.g3 = not st.session_state.g3; st.rerun()
+
+    visibili = []
+    for r in filtrati_attivi:
+        g = 1 if r[5] in GRUPPO_1 else (2 if r[5] in GRUPPO_2 else 3)
+        if (g == 1 and st.session_state.g1) or (g == 2 and st.session_state.g2) or (g == 3 and st.session_state.g3):
+            visibili.append((r, False))
+
+    if ha_filtro and includi_storico:
+        for r in get_tutti_postit("postit_storico"):
+            if match_filtro(r, True):
+                visibili.append((r, True))
+
+    if not visibili:
+        st.info("Nessun post-it da mostrare con i filtri selezionati.")
+    else:
+        cols = st.columns(3)
+        for idx, (row, is_st) in enumerate(visibili):
+            with cols[idx % 3]:
+                disegna_card_postit(row, is_st)
+
+    # --- APERTURA DIALOG MODALI ---
+    if "dialog_postit_id" in st.session_state:
+        pid = st.session_state.dialog_postit_id
+        row_edit = next((r for r in attivi_all if r[0] == pid), None) if pid > 0 else None
+        frm_postit_dialog(row_edit)
+    elif "dialog_azioni_id" in st.session_state:
+        pid = st.session_state.dialog_azioni_id
+        is_st = st.session_state.get("dialog_azioni_arch", False)
+        sorg = get_tutti_postit("postit_storico") if is_st else attivi_all
+        row_az = next((r for r in sorg if r[0] == pid), None)
+        if row_az:
+            frm_azioni_dialog(row_az, is_st)
 
 if __name__ == "__main__":
     main()
+
 
