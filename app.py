@@ -23,7 +23,7 @@ def get_colori_postit(cat, is_archiviato, is_scaduto):
     elif "PERMANENTE" in c: bg, bd, tx = "#d7f5e1", "#22c55e", "#14532d"
     else: bg, bd, tx = "#f1f5f9", "#94a3b8", "#1e293b"
     if is_scaduto:
-        return bg, "#dc2626", tx, "3px"
+        return bg, "#dc2626", tx, "3.5px"
     return bg, bd, tx, "1.5px"
 
 def is_postit_scaduto(cat, data_fine, is_archiviato):
@@ -57,50 +57,34 @@ def disegna_card_postit(row, is_archiviato=False):
     titolo_sito = html_lib.escape(f"{'[ARCHIVIATO] ' if is_archiviato else ''}{insegna.upper()} - {pv.upper()}")
     badge = html_lib.escape(cat.upper() + (f" • [{sottocat.upper()}]" if sottocat else ""))
     footer_col = "#dc2626" if scaduto else "#475569"
-
     key_pfx = f"st_{pid}" if is_archiviato else f"at_{pid}"
+
     st.markdown(f"""
-    <style>
-    div[data-testid="stVerticalBlock"]:has(> div.element-container #anchor-{key_pfx}) {{
-        position: relative; border-radius: 10px; margin-bottom: 14px; transition: transform 0.12s ease;
-    }}
-    div[data-testid="stVerticalBlock"]:has(> div.element-container #anchor-{key_pfx}):hover {{
-        transform: translateY(-2px);
-    }}
-    div[data-testid="stVerticalBlock"]:has(> div.element-container #anchor-{key_pfx}) div.stButton {{
-        position: absolute; inset: 0; z-index: 10; margin: 0 !important;
-    }}
-    div[data-testid="stVerticalBlock"]:has(> div.element-container #anchor-{key_pfx}) div.stButton button {{
-        width: 100% !important; height: 100% !important; opacity: 0 !important; cursor: pointer !important;
-    }}
-    </style>
+    <div style="background:{bg}; border:{weight} solid {border}; border-bottom:none; border-radius:10px 10px 0 0;
+                padding:12px 14px 8px 14px; font-family:'Segoe UI',sans-serif; min-height:152px;
+                display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="color:{text}; font-size:14px; font-weight:800;">{titolo_sito}</span>
+                <span style="color:{text}; font-size:11px; font-weight:700; opacity:0.75;">#{pid}</span>
+            </div>
+            <p style="color:{text}; font-size:10.5px; font-weight:700; margin:3px 0 5px 0;">{badge}</p>
+            <hr style="border:0; border-top:1px solid {border}; margin:5px 0;">
+            <p style="color:#0f172a; font-size:13px; margin:6px 0; line-height:1.35;">{nota_safe}</p>
+        </div>
+        <p style="color:{footer_col}; font-size:11px; font-weight:{'700' if scaduto else '500'}; margin:6px 0 0 0; text-align:right;">
+            Op: {op_ap} &nbsp;|&nbsp; {str_scad}
+        </p>
+    </div>
     """, unsafe_allow_html=True)
 
-    with st.container():
-        st.markdown(f'<div id="anchor-{key_pfx}" style="display:none;"></div>', unsafe_allow_html=True)
-        st.markdown(f"""
-        <div style="background:{bg}; border:{weight} solid {border}; border-radius:10px; padding:12px 14px;
-                    box-shadow:0 3px 8px rgba(0,0,0,0.14); font-family:'Segoe UI',sans-serif; min-height:168px;
-                    display:flex; flex-direction:column; justify-content:space-between;">
-            <div>
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span style="color:{text}; font-size:14px; font-weight:800;">{titolo_sito}</span>
-                    <span style="color:{text}; font-size:11px; font-weight:700; opacity:0.75;">#{pid}</span>
-                </div>
-                <p style="color:{text}; font-size:10.5px; font-weight:700; margin:3px 0 5px 0;">{badge}</p>
-                <hr style="border:0; border-top:1px solid {border}; margin:5px 0;">
-                <p style="color:#0f172a; font-size:13px; margin:6px 0; line-height:1.35;">{nota_safe}</p>
-            </div>
-            <p style="color:{footer_col}; font-size:11px; font-weight:{'700' if scaduto else '500'}; margin:8px 0 0 0; text-align:right;">
-                Op: {op_ap} &nbsp;|&nbsp; {str_scad}
-            </p>
-        </div>
-        """, unsafe_allow_html=True)
-        if st.button("Apri", key=f"click_{key_pfx}"):
-            st.session_state.dialog_azioni_id = pid
-            st.session_state.dialog_azioni_arch = is_archiviato
-            st.session_state.pop("sub_azione_ticket", None)
-            st.rerun()
+    lbl_btn = f"🗄️ Dettaglio / Riapri Ticket #{pid}" if is_archiviato else f"📋 Apri / Gestisci Ticket #{pid}"
+    if st.button(lbl_btn, key=f"click_{key_pfx}", use_container_width=True):
+        st.session_state.dialog_azioni_id = pid
+        st.session_state.dialog_azioni_arch = is_archiviato
+        st.session_state.pop("sub_azione_ticket", None)
+        st.rerun()
+    st.markdown("<div style='margin-bottom:8px;'></div>", unsafe_allow_html=True)
 def main():
     if "toast_msg" in st.session_state:
         st.toast(st.session_state.pop("toast_msg"))
@@ -126,19 +110,18 @@ def main():
     scaduti_tot = sum(1 for r in attivi_all if is_postit_scaduto(r[5], r[7], False))
 
     # --- PLANCIA SUPERIORE ---
-    h1, h2, h3, h4, h5 = st.columns([2.2, 1.3, 1.3, 1.3, 1.2])
+    h1, h2, h3, h4, h5 = st.columns([2.2, 1.3, 1.4, 1.3, 1.2])
     h1.markdown(f"### 👤 {st.session_state.operatore} `({st.session_state.ruolo})`")
     if scaduti_tot > 0:
         h1.error(f"🚨 **{scaduti_tot} POST-IT SCADUTI** da verificare in bacheca!")
     if h2.button("➕ NUOVO POST-IT", type="primary", use_container_width=True):
         st.session_state.dialog_postit_id = 0
         st.rerun()
-    if h3.button("🛠️ MANUTENZIONE", use_container_width=True):
-        if st.session_state.ruolo == "ADMIN":
-            st.session_state.vista_corrente = "admin" if st.session_state.get("vista_corrente") == "bacheca" else "bacheca"
-            st.rerun()
-        else:
-            st.warning("Accesso riservato al profilo ADMIN.")
+
+    lbl_man = "📋 TORNA BACHECA" if st.session_state.get("vista_corrente") == "admin" else "🛠️ ANAGRAFICHE / REPORT"
+    if h3.button(lbl_man, use_container_width=True):
+        st.session_state.vista_corrente = "bacheca" if st.session_state.get("vista_corrente") == "admin" else "admin"
+        st.rerun()
     if h4.button("🔄 CAMBIO TURNO", use_container_width=True):
         st.session_state.clear()
         st.rerun()
@@ -146,7 +129,6 @@ def main():
         st.session_state.conferma_uscita = True
         st.rerun()
 
-    # Conferma Fine Turno + Verbale .txt
     if st.session_state.get("conferma_uscita"):
         with st.container(border=True):
             st.warning(f"Confermi l'uscita di **{st.session_state.operatore}** e la generazione del Verbale di Fine Turno?")
@@ -177,19 +159,19 @@ def main():
         render_admin_panel()
         return
 
-    # --- FILTRI RICERCA (PV E TESTO) ---
+    # --- FILTRI RICERCA (FAMIGLIA, PV E TESTO) ---
     f1, f2, f3, f4 = st.columns([1.5, 1.5, 2, 1])
-    insegne = ["Tutte le Insegne"] + get_insegne_attive()
-    sel_ins = f1.selectbox("Filtra Insegna:", insegne)
-    negozi = ["Tutti i PV"] + (get_negozi_attivi(sel_ins) if sel_ins != "Tutte le Insegne" else [])
+    insegne = ["Tutte le Famiglie"] + get_insegne_attive()
+    sel_ins = f1.selectbox("Filtra Famiglia:", insegne)
+    negozi = ["Tutti i PV"] + (get_negozi_attivi(sel_ins) if sel_ins != "Tutte le Famiglie" else [])
     sel_pv = f2.selectbox("Filtra Punto Vendita:", negozi)
     ricerca = f3.text_input("🔍 Cerca Testo (sito, nota, operatore)...")
-    ha_filtro = (sel_ins != "Tutte le Insegne" or sel_pv != "Tutti i PV" or bool(ricerca.strip()))
+    ha_filtro = (sel_ins != "Tutte le Famiglie" or sel_pv != "Tutti i PV" or bool(ricerca.strip()))
     includi_storico = f4.checkbox("Includi Archiviati", value=False, disabled=not ha_filtro)
 
     def match_filtro(r, is_st=False):
         ins_v, pv_v, cat_v, op_v, nota_v = (r[4], r[5], r[6], r[2], r[9]) if is_st else (r[3], r[4], r[5], r[2], r[8])
-        if sel_ins != "Tutte le Insegne" and ins_v != sel_ins: return False
+        if sel_ins != "Tutte le Famiglie" and ins_v != sel_ins: return False
         if sel_pv != "Tutti i PV" and pv_v != sel_pv: return False
         if ricerca.strip():
             blob = f"{ins_v} {pv_v} {cat_v} {op_v} {nota_v}".upper()
@@ -201,7 +183,6 @@ def main():
     c2_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_2)
     c3_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_3)
 
-    # --- 3 TASTI GRUPPO OPERATIVO ---
     b1, b2, b3 = st.columns(3)
     if b1.button(f"{'🟢' if st.session_state.g1 else '⚪'} OPERATIVI ({c1_cnt})", use_container_width=True):
         st.session_state.g1 = not st.session_state.g1; st.rerun()
@@ -229,7 +210,6 @@ def main():
             with cols[idx % 3]:
                 disegna_card_postit(row, is_st)
 
-    # --- APERTURA DIALOG MODALI ---
     if "dialog_postit_id" in st.session_state:
         pid = st.session_state.dialog_postit_id
         row_edit = next((r for r in attivi_all if r[0] == pid), None) if pid > 0 else None
@@ -244,5 +224,4 @@ def main():
 
 if __name__ == "__main__":
     main()
-
 
