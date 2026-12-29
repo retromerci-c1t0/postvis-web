@@ -4,7 +4,6 @@ import io
 import zipfile
 from db import get_conn, now_it
 
-
 def render_admin_panel():
     is_admin = (st.session_state.get("ruolo") == "ADMIN")
     st.title("🛠️ Gestione Anagrafiche & Report — Post-Vis")
@@ -45,12 +44,9 @@ def render_admin_panel():
                     fam_fin = nuova_fam_txt.strip() if scelta_fam == "+ Nuova Famiglia..." else scelta_fam
                     if fam_fin and pv_in.strip():
                         try:
-                            conn = get_conn()
-                            c = conn.cursor()
-                            c.execute("INSERT INTO anagrafica_pv (insegna, punto_vendita, stato) VALUES (%s, %s, 'ATTIVO')",
-                                      (fam_fin, pv_in.strip()))
-                            conn.commit()
-                            conn.close()
+                            conn = get_conn(); c = conn.cursor()
+                            c.execute("INSERT INTO anagrafica_pv (insegna, punto_vendita, stato) VALUES (%s, %s, 'ATTIVO')", (fam_fin, pv_in.strip()))
+                            conn.commit(); conn.close()
                             st.toast(f"✅ Aggiunto {fam_fin} - {pv_in.strip()}")
                             st.rerun()
                         except Exception:
@@ -72,27 +68,20 @@ def render_admin_panel():
                     if b_m1.form_submit_button("💾 Aggiorna", type="primary", use_container_width=True):
                         f_ok = fam_m_txt.strip() if fam_m_sel == "+ Nuova Famiglia..." else fam_m_sel
                         if f_ok and pv_m_txt.strip():
-                            conn = get_conn()
-                            c = conn.cursor()
-                            c.execute("UPDATE anagrafica_pv SET insegna=%s, punto_vendita=%s WHERE id=%s",
-                                      (f_ok, pv_m_txt.strip(), sel_pv[0]))
-                            conn.commit()
-                            conn.close()
+                            conn = get_conn(); c = conn.cursor()
+                            c.execute("UPDATE anagrafica_pv SET insegna=%s, punto_vendita=%s WHERE id=%s", (f_ok, pv_m_txt.strip(), sel_pv[0]))
+                            conn.commit(); conn.close()
                             st.toast("✅ Punto Vendita aggiornato!")
                             st.rerun()
                     if b_m2.form_submit_button("🔄 Attiva/Cessa", use_container_width=True):
                         nuovo_st = "CESSATO" if str(sel_pv[3]).upper() == "ATTIVO" else "ATTIVO"
-                        conn = get_conn()
-                        c = conn.cursor()
+                        conn = get_conn(); c = conn.cursor()
                         c.execute("UPDATE anagrafica_pv SET stato = %s WHERE id = %s", (nuovo_st, sel_pv[0]))
-                        conn.commit()
-                        conn.close()
-                        st.rerun()
+                        conn.commit(); conn.close(); st.rerun()
     # --- TAB 2: REPORT CENTRALE & VERBALI TURNO (TUTTI GLI OPERATORI) ---
     with tabs[1]:
         st.subheader("📤 Report Inefficienze Tecniche Aperte (Centrale Operativa)")
-        conn = get_conn()
-        c = conn.cursor()
+        conn = get_conn(); c = conn.cursor()
         c.execute("""SELECT id, insegna, punto_vendita, categoria, COALESCE(sottocategoria, 'Non specificata'),
                             data_inizio, operatore_apertura, note
                      FROM postit_attivi WHERE stato = 'Aperto' AND categoria IN ('Inefficienza', 'Manutenzione')
@@ -129,12 +118,9 @@ def render_admin_panel():
     # --- TAB 3 E 4: SOLO ADMIN ---
     if is_admin:
         with tabs[2]:
-            conn = get_conn()
-            c = conn.cursor()
+            conn = get_conn(); c = conn.cursor()
             c.execute("SELECT id, nome, ruolo, stato FROM operatori ORDER BY nome ASC")
-            ops = c.fetchall()
-            conn.close()
-
+            ops = c.fetchall(); conn.close()
             admin_attivi = sum(1 for o in ops if str(o[2]).upper() == "ADMIN" and str(o[3]).upper() == "ATTIVO")
             c_left, c_right = st.columns([1.2, 1])
             with c_left:
@@ -146,12 +132,9 @@ def render_admin_panel():
                     nuovo_ruolo = st.selectbox("Ruolo", ["OPERATORE", "ADMIN"])
                     if st.form_submit_button("➕ Aggiungi Turnista", type="primary", use_container_width=True) and nuovo_nome.strip():
                         try:
-                            conn = get_conn()
-                            c = conn.cursor()
+                            conn = get_conn(); c = conn.cursor()
                             c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES (%s, %s, 'ATTIVO')", (nuovo_nome.strip(), nuovo_ruolo))
-                            conn.commit()
-                            conn.close()
-                            st.rerun()
+                            conn.commit(); conn.close(); st.rerun()
                         except Exception:
                             st.error("Turnista già presente.")
                 if ops:
@@ -196,3 +179,21 @@ def render_admin_panel():
                         conn = get_conn(); c = conn.cursor()
                         c.execute("UPDATE tipologie_guasti SET stato = %s WHERE id = %s", (ns, st_sel[0]))
                         conn.commit(); conn.close(); st.rerun()
+
+        st.divider()
+        st.subheader("💾 Backup Completo Database (Tutte le Tabelle)")
+        if st.button("📦 Prepara Archivio Backup (.ZIP)", use_container_width=True):
+            tabelle = ["postit_attivi", "postit_storico", "cronologia", "verbali_turno", "anagrafica_pv", "operatori", "tipologie_guasti"]
+            buf = io.BytesIO()
+            conn = get_conn()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                for tab in tabelle:
+                    df_t = pd.read_sql_query(f"SELECT * FROM {tab}", conn)
+                    zf.writestr(f"{tab}.csv", df_t.to_csv(index=False, sep=";").encode("utf-8-sig"))
+            conn.close()
+            st.session_state.backup_zip = buf.getvalue()
+
+        if "backup_zip" in st.session_state:
+            st.download_button("📥 Scarica Backup Completo (.ZIP di Excel/CSV)", st.session_state.backup_zip,
+                               file_name=f"Backup_PostVis_{now_it().strftime('%Y-%m-%d_%H-%M')}.zip",
+                               mime="application/zip", type="primary", use_container_width=True)
