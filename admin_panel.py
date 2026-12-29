@@ -6,22 +6,19 @@ from db import get_conn, now_it
 
 def render_admin_panel():
     is_admin = (st.session_state.get("ruolo") == "ADMIN")
-    st.title("🛠️ Gestione Anagrafiche & Report — Post-Vis")
+    st.title("🛠️ Gestione Anagrafiche, Storico PV & Report")
 
-    tabs_nomi = ["🏪 Famiglie & Punti Vendita", "📊 Report Centrale & Verbali"]
+    tabs_nomi = ["🏪 Famiglie & Punti Vendita", "🔍 Storico per Punto Vendita", "📊 Report Centrale & Verbali"]
     if is_admin:
-        tabs_nomi.extend(["👥 Turnisti & Ruoli (Admin)", "🔧 Tipologie Guasti (Admin)"])
+        tabs_nomi.extend(["👥 Turnisti & PIN (Admin)", "🔧 Tipologie Guasti (Admin)"])
 
     tabs = st.tabs(tabs_nomi)
 
-    # --- TAB 1: FAMIGLIE & PUNTI VENDITA (TUTTI GLI OPERATORI) ---
+    # --- TAB 1: FAMIGLIE, PUNTI VENDITA E IMPORT CSV ---
     with tabs[0]:
-        conn = get_conn()
-        c = conn.cursor()
+        conn = get_conn(); c = conn.cursor()
         c.execute("SELECT id, insegna, punto_vendita, stato FROM anagrafica_pv ORDER BY insegna ASC, punto_vendita ASC")
-        pvs = c.fetchall()
-        conn.close()
-
+        pvs = c.fetchall(); conn.close()
         famiglie = sorted(list({p[1] for p in pvs}))
         c_pv1, c_pv2 = st.columns([1.3, 1])
 
@@ -33,6 +30,28 @@ def render_admin_panel():
                 st.dataframe(pd.DataFrame(pvs_vis, columns=["ID", "Famiglia / Insegna", "Punto Vendita", "Stato"]), use_container_width=True, hide_index=True)
             else:
                 st.info("Nessun Punto Vendita trovato.")
+
+            with st.expander("📤 Importazione Massiva PV da CSV / Excel"):
+                st.caption("Carica un file .CSV con due colonne: `insegna` e `punto_vendita` (separatore `;` o `,`).")
+                up_csv = st.file_uploader("Seleziona file CSV", type=["csv"], key="up_pv_csv")
+                if up_csv and st.button("🚀 Avvia Importazione PV", type="primary"):
+                    raw_txt = up_csv.getvalue().decode("utf-8-sig", errors="replace")
+                    sep = ";" if ";" in raw_txt.splitlines()[0] else ","
+                    df_up = pd.read_csv(io.StringIO(raw_txt), sep=sep)
+                    cols_l = [col.strip().lower() for col in df_up.columns]
+                    df_up.columns = cols_l
+                    if "insegna" in cols_l and "punto_vendita" in cols_l:
+                        conn = get_conn(); c = conn.cursor(); ins_ok = 0
+                        for _, r_csv in df_up.iterrows():
+                            f_v, p_v = str(r_csv["insegna"]).strip(), str(r_csv["punto_vendita"]).strip()
+                            if f_v and p_v and f_v != "nan" and p_v != "nan":
+                                c.execute("INSERT INTO anagrafica_pv (insegna, punto_vendita, stato) VALUES (%s, %s, 'ATTIVO') ON CONFLICT DO NOTHING", (f_v, p_v))
+                                ins_ok += c.rowcount
+                        conn.commit(); conn.close()
+                        st.toast(f"✅ Importati {ins_ok} nuovi Punti Vendita!")
+                        st.rerun()
+                    else:
+                        st.error("Il CSV deve avere le intestazioni `insegna` e `punto_vendita`.")
 
         with c_pv2:
             st.subheader("➕ Nuovo Punto Vendita")
@@ -78,8 +97,34 @@ def render_admin_panel():
                         conn = get_conn(); c = conn.cursor()
                         c.execute("UPDATE anagrafica_pv SET stato = %s WHERE id = %s", (nuovo_st, sel_pv[0]))
                         conn.commit(); conn.close(); st.rerun()
-    # --- TAB 2: REPORT CENTRALE & VERBALI TURNO (TUTTI GLI OPERATORI) ---
+    # --- TAB 2: STORICO CLINICO PER SINGOLO PUNTO VENDITA ---
     with tabs[1]:
+        st.subheader("🔍 Scheda Clinica & Storico Interventi per Punto Vendita")
+        s1, s2 = st.columns(2)
+        sel_f_st = s1.selectbox("Seleziona Famiglia:", famiglie, key="st_pv_fam") if famiglie else ""
+        negozi_st = sorted(list({p[2] for p in pvs if p[1] == sel_f_st})) if sel_f_st else []
+        sel_n_st = s2.selectbox("Seleziona Punto Vendita:", negozi_st, key="st_pv_neg") if negozi_st else ""
+
+        if sel_f_st and sel_n_st:
+            conn = get_conn(); c = conn.cursor()
+            c.execute("""SELECT id, 'APERTO' AS stato, categoria, COALESCE(sottocategoria, ''), data_inizio, data_fine, operatore_apertura, note
+                         FROM postit_attivi WHERE insegna = %s AND punto_vendita = %s
+                         UNION ALL
+                         SELECT id, 'ARCHIVIATO' AS stato, categoria, COALESCE(sottocategoria, ''), data_inizio, data_chiusura, operatore_apertura, note
+                         FROM postit_storico WHERE insegna = %s AND punto_vendita = %s
+                         ORDER BY id DESC""", (sel_f_st, sel_n_st, sel_f_st, sel_n_st))
+            st_rows = c.fetchall(); conn.close()
+            if st_rows:
+                df_st_pv = pd.DataFrame(st_rows, columns=["ID", "Stato", "Categoria", "Tipologia", "Apertura", "Scad/Chiusura", "Operatore", "Note"])
+                st.dataframe(df_st_pv, use_container_width=True, hide_index=True)
+                csv_pv = df_st_pv.to_csv(index=False, sep=";").encode("utf-8-sig")
+                st.download_button(f"📥 Esporta Storico {sel_f_st} - {sel_n_st} (.CSV)", csv_pv,
+                                   file_name=f"Storico_{sel_f_st}_{sel_n_st}.csv", mime="text/csv")
+            else:
+                st.info("Nessun intervento registrato per questo Punto Vendita.")
+
+    # --- TAB 3: REPORT CENTRALE & VERBALI TURNO ---
+    with tabs[2]:
         st.subheader("📤 Report Inefficienze Tecniche Aperte (Centrale Operativa)")
         conn = get_conn(); c = conn.cursor()
         c.execute("""SELECT id, insegna, punto_vendita, categoria, COALESCE(sottocategoria, 'Non specificata'),
@@ -90,8 +135,7 @@ def render_admin_panel():
         c.execute("""SELECT id, operatore, inizio_turno, fine_turno, aperti, modificati, chiusi,
                             attivi_lasciati, scaduti_lasciati, dettaglio_consegna
                      FROM verbali_turno ORDER BY id DESC LIMIT 30""")
-        verb_rows = c.fetchall()
-        conn.close()
+        verb_rows = c.fetchall(); conn.close()
 
         if rep_rows:
             df_rep = pd.DataFrame(rep_rows, columns=["ID Ticket", "Famiglia", "Punto Vendita", "Categoria", "Tipologia Guasto", "Data Apertura", "Operatore", "Descrizione Anomalia"])
@@ -110,33 +154,29 @@ def render_admin_panel():
             st.dataframe(df_v.drop(columns=["Dettaglio"]), use_container_width=True, hide_index=True)
             sel_v = st.selectbox("Leggi dettaglio verbale ID:", [f"#{v[0]} - {v[1]} ({v[3]})" for v in verb_rows])
             vid = int(sel_v.split(" ")[0].replace("#", ""))
-            testo_v = next((v[9] for v in verb_rows if v[0] == vid), "")
-            st.text_area("Contenuto Verbale:", value=testo_v, height=200)
-        else:
-            st.info("Nessun verbale registrato finora.")
+            st.text_area("Contenuto Verbale:", value=next((v[9] for v in verb_rows if v[0] == vid), ""), height=180)
 
-    # --- TAB 3 E 4: SOLO ADMIN ---
+    # --- TAB 4 E 5: SOLO ADMIN ---
     if is_admin:
-        with tabs[2]:
+        with tabs[3]:
             conn = get_conn(); c = conn.cursor()
-            c.execute("SELECT id, nome, ruolo, stato FROM operatori ORDER BY nome ASC")
+            c.execute("SELECT id, nome, ruolo, stato, COALESCE(pin, '0000') FROM operatori ORDER BY nome ASC")
             ops = c.fetchall(); conn.close()
             admin_attivi = sum(1 for o in ops if str(o[2]).upper() == "ADMIN" and str(o[3]).upper() == "ATTIVO")
             c_left, c_right = st.columns([1.2, 1])
             with c_left:
-                st.subheader("Elenco Turnisti")
-                st.dataframe(pd.DataFrame(ops, columns=["ID", "Nome", "Ruolo", "Stato"]), use_container_width=True, hide_index=True)
+                st.subheader("Elenco Turnisti e PIN")
+                st.dataframe(pd.DataFrame(ops, columns=["ID", "Nome", "Ruolo", "Stato", "PIN"]), use_container_width=True, hide_index=True)
             with c_right:
                 with st.form("form_nuovo_op", clear_on_submit=True):
                     nuovo_nome = st.text_input("Nome e Cognome Turnista *")
                     nuovo_ruolo = st.selectbox("Ruolo", ["OPERATORE", "ADMIN"])
+                    nuovo_pin_op = st.text_input("PIN iniziale (4 cifre)", value="0000", max_chars=4)
                     if st.form_submit_button("➕ Aggiungi Turnista", type="primary", use_container_width=True) and nuovo_nome.strip():
-                        try:
-                            conn = get_conn(); c = conn.cursor()
-                            c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES (%s, %s, 'ATTIVO')", (nuovo_nome.strip(), nuovo_ruolo))
-                            conn.commit(); conn.close(); st.rerun()
-                        except Exception:
-                            st.error("Turnista già presente.")
+                        conn = get_conn(); c = conn.cursor()
+                        c.execute("INSERT INTO operatori (nome, ruolo, stato, pin) VALUES (%s, %s, 'ATTIVO', %s) ON CONFLICT DO NOTHING",
+                                  (nuovo_nome.strip(), nuovo_ruolo, nuovo_pin_op.strip() or "0000"))
+                        conn.commit(); conn.close(); st.rerun()
                 if ops:
                     op_map = {f"[{o[3]} - {o[2]}] {o[1]}": o for o in ops}
                     sel = op_map[st.selectbox("Gestisci Turnista:", list(op_map.keys()))]
@@ -144,7 +184,7 @@ def render_admin_panel():
                     if b1.button("🔄 Attiva / Cessa", use_container_width=True):
                         ns = "CESSATO" if str(sel[3]).upper() == "ATTIVO" else "ATTIVO"
                         if ns == "CESSATO" and str(sel[2]).upper() == "ADMIN" and admin_attivi <= 1:
-                            st.error("Bloccato: deve restare almeno un ADMIN attivo!")
+                            st.error("Deve restare almeno un ADMIN attivo!")
                         else:
                             conn = get_conn(); c = conn.cursor()
                             c.execute("UPDATE operatori SET stato = %s WHERE id = %s", (ns, sel[0]))
@@ -152,13 +192,13 @@ def render_admin_panel():
                     if b2.button("🛡️ Cambia Ruolo", use_container_width=True):
                         nr = "OPERATORE" if str(sel[2]).upper() == "ADMIN" else "ADMIN"
                         if nr == "OPERATORE" and admin_attivi <= 1:
-                            st.error("Bloccato: deve restare almeno un ADMIN attivo!")
+                            st.error("Deve restare almeno un ADMIN attivo!")
                         else:
                             conn = get_conn(); c = conn.cursor()
                             c.execute("UPDATE operatori SET ruolo = %s WHERE id = %s", (nr, sel[0]))
                             conn.commit(); conn.close(); st.rerun()
 
-        with tabs[3]:
+        with tabs[4]:
             conn = get_conn(); c = conn.cursor()
             c.execute("SELECT id, tipologia, stato FROM tipologie_guasti ORDER BY id ASC")
             tips = c.fetchall(); conn.close()
@@ -184,15 +224,13 @@ def render_admin_panel():
         st.subheader("💾 Backup Completo Database (Tutte le Tabelle)")
         if st.button("📦 Prepara Archivio Backup (.ZIP)", use_container_width=True):
             tabelle = ["postit_attivi", "postit_storico", "cronologia", "verbali_turno", "anagrafica_pv", "operatori", "tipologie_guasti"]
-            buf = io.BytesIO()
-            conn = get_conn()
+            buf = io.BytesIO(); conn = get_conn()
             with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
                 for tab in tabelle:
                     df_t = pd.read_sql_query(f"SELECT * FROM {tab}", conn)
                     zf.writestr(f"{tab}.csv", df_t.to_csv(index=False, sep=";").encode("utf-8-sig"))
             conn.close()
             st.session_state.backup_zip = buf.getvalue()
-
         if "backup_zip" in st.session_state:
             st.download_button("📥 Scarica Backup Completo (.ZIP di Excel/CSV)", st.session_state.backup_zip,
                                file_name=f"Backup_PostVis_{now_it().strftime('%Y-%m-%d_%H-%M')}.zip",
