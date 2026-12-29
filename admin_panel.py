@@ -1,171 +1,92 @@
 import streamlit as st
 import pandas as pd
-from db import get_conn, GRUPPO_2, now_it
+from db import get_conn, now_it
 
 def render_admin_panel():
-    st.title("🛠️ Pannello Manutenzione & Admin — Post-Vis")
-    if st.session_state.get("ruolo") != "ADMIN":
-        st.error("Accesso riservato al profilo ADMIN.")
-        return
+    is_admin = (st.session_state.get("ruolo") == "ADMIN")
+    st.title("🛠️ Gestione Anagrafiche & Report — Post-Vis")
 
-    tab1, tab2, tab3, tab4 = st.tabs([
-        "👥 Turnisti & Ruoli",
-        "🏪 Punti Vendita (PV)",
-        "🔧 Tipologie Guasti",
-        "📊 Report Centrale & Verbali"
-    ])
+    tabs_nomi = ["🏪 Famiglie & Punti Vendita", "📊 Report Centrale & Verbali"]
+    if is_admin:
+        tabs_nomi.extend(["👥 Turnisti & Ruoli (Admin)", "🔧 Tipologie Guasti (Admin)"])
 
-    # --- TAB 1: TURNISTI E RUOLI ---
-    with tab1:
-        conn = get_conn()
-        c = conn.cursor()
-        c.execute("SELECT id, nome, ruolo, stato FROM operatori ORDER BY nome ASC")
-        ops = c.fetchall()
-        conn.close()
+    tabs = st.tabs(tabs_nomi)
 
-        admin_attivi = sum(1 for o in ops if str(o[2]).upper() == "ADMIN" and str(o[3]).upper() == "ATTIVO")
-
-        c_left, c_right = st.columns([1.2, 1])
-        with c_left:
-            st.subheader("Elenco Turnisti")
-            df_op = pd.DataFrame(ops, columns=["ID", "Nome", "Ruolo", "Stato"])
-            st.dataframe(df_op, use_container_width=True, hide_index=True)
-
-        with c_right:
-            st.subheader("Aggiungi / Modifica Turnista")
-            with st.form("form_nuovo_op", clear_on_submit=True):
-                nuovo_nome = st.text_input("Nome e Cognome Turnista *")
-                nuovo_ruolo = st.selectbox("Ruolo", ["OPERATORE", "ADMIN"])
-                if st.form_submit_button("➕ Aggiungi Turnista", type="primary", use_container_width=True):
-                    if nuovo_nome.strip():
-                        try:
-                            conn = get_conn()
-                            c = conn.cursor()
-                            c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES (%s, %s, 'ATTIVO')",
-                                      (nuovo_nome.strip(), nuovo_ruolo))
-                            conn.commit()
-                            conn.close()
-                            st.toast(f"✅ Turnista {nuovo_nome.strip()} aggiunto!")
-                            st.rerun()
-                        except Exception:
-                            st.error("Turnista già presente in elenco.")
-
-            if ops:
-                st.divider()
-                op_map = {f"[{o[3]} - {o[2]}] {o[1]}": o for o in ops}
-                scelta_op = st.selectbox("Seleziona Turnista da gestire:", list(op_map.keys()))
-                sel = op_map[scelta_op]
-                b1, b2 = st.columns(2)
-                if b1.button("🔄 Attiva / Cessa", use_container_width=True):
-                    nuovo_stato = "CESSATO" if str(sel[3]).upper() == "ATTIVO" else "ATTIVO"
-                    if nuovo_stato == "CESSATO" and str(sel[2]).upper() == "ADMIN" and admin_attivi <= 1:
-                        st.error("Bloccato: deve restare almeno un profilo ADMIN attivo!")
-                    else:
-                        conn = get_conn()
-                        c = conn.cursor()
-                        c.execute("UPDATE operatori SET stato = %s WHERE id = %s", (nuovo_stato, sel[0]))
-                        conn.commit()
-                        conn.close()
-                        st.rerun()
-                if b2.button("🛡️ Cambia Ruolo", use_container_width=True):
-                    nuovo_r = "OPERATORE" if str(sel[2]).upper() == "ADMIN" else "ADMIN"
-                    if nuovo_r == "OPERATORE" and admin_attivi <= 1:
-                        st.error("Bloccato: deve restare almeno un profilo ADMIN attivo!")
-                    else:
-                        conn = get_conn()
-                        c = conn.cursor()
-                        c.execute("UPDATE operatori SET ruolo = %s WHERE id = %s", (nuovo_r, sel[0]))
-                        conn.commit()
-                        conn.close()
-                        st.rerun()
-
-    # --- TAB 2: PUNTI VENDITA ---
-    with tab2:
+    # --- TAB 1: FAMIGLIE & PUNTI VENDITA (TUTTI GLI OPERATORI) ---
+    with tabs[0]:
         conn = get_conn()
         c = conn.cursor()
         c.execute("SELECT id, insegna, punto_vendita, stato FROM anagrafica_pv ORDER BY insegna ASC, punto_vendita ASC")
         pvs = c.fetchall()
         conn.close()
 
+        famiglie = sorted(list({p[1] for p in pvs}))
         c_pv1, c_pv2 = st.columns([1.3, 1])
+
         with c_pv1:
-            st.subheader("Anagrafica Insegne e Punti Vendita")
-            if pvs:
-                st.dataframe(pd.DataFrame(pvs, columns=["ID", "Insegna", "Punto Vendita", "Stato"]), use_container_width=True, hide_index=True)
+            st.subheader("Elenco Famiglie e Punti Vendita")
+            filtro_f = st.selectbox("Filtra tabella per Famiglia:", ["Tutte"] + famiglie)
+            pvs_vis = [p for p in pvs if filtro_f == "Tutte" or p[1] == filtro_f]
+            if pvs_vis:
+                st.dataframe(pd.DataFrame(pvs_vis, columns=["ID", "Famiglia / Insegna", "Punto Vendita", "Stato"]), use_container_width=True, hide_index=True)
             else:
-                st.info("Nessun Punto Vendita in anagrafica. Aggiungili qui a destra.")
+                st.info("Nessun Punto Vendita trovato.")
+
         with c_pv2:
-            st.subheader("Aggiungi / Gestisci PV")
+            st.subheader("➕ Nuovo Punto Vendita")
             with st.form("form_nuovo_pv", clear_on_submit=True):
-                ins_in = st.text_input("Insegna / Catena *")
-                pv_in = st.text_input("Ubicazione / Punto Vendita *")
-                if st.form_submit_button("➕ Salva Punto Vendita", type="primary", use_container_width=True):
-                    if ins_in.strip() and pv_in.strip():
+                scelta_fam = st.selectbox("Famiglia / Insegna:", ["+ Nuova Famiglia..."] + famiglie)
+                nuova_fam_txt = st.text_input("Se nuova, scrivi il nome Famiglia:")
+                pv_in = st.text_input("Nome Punto Vendita *")
+                if st.form_submit_button("💾 Salva Nuovo PV", type="primary", use_container_width=True):
+                    fam_fin = nuova_fam_txt.strip() if scelta_fam == "+ Nuova Famiglia..." else scelta_fam
+                    if fam_fin and pv_in.strip():
                         try:
                             conn = get_conn()
                             c = conn.cursor()
                             c.execute("INSERT INTO anagrafica_pv (insegna, punto_vendita, stato) VALUES (%s, %s, 'ATTIVO')",
-                                      (ins_in.strip(), pv_in.strip()))
+                                      (fam_fin, pv_in.strip()))
                             conn.commit()
                             conn.close()
-                            st.toast("✅ Punto Vendita salvato!")
+                            st.toast(f"✅ Aggiunto {fam_fin} - {pv_in.strip()}")
                             st.rerun()
                         except Exception:
                             st.error("Punto Vendita già presente in anagrafica.")
+                    else:
+                        st.warning("Compila sia Famiglia sia Punto Vendita.")
+
             if pvs:
                 st.divider()
+                st.subheader("✏️ Modifica o Attiva/Cessa PV")
                 pv_map = {f"[{p[3]}] {p[1]} - {p[2]}": p for p in pvs}
-                scelta_pv = st.selectbox("Attiva / Cessa Punto Vendita:", list(pv_map.keys()))
-                sel_pv = pv_map[scelta_pv]
-                if st.button("🔄 Attiva / Cessa PV", use_container_width=True):
-                    nuovo_st = "CESSATO" if str(sel_pv[3]).upper() == "ATTIVO" else "ATTIVO"
-                    conn = get_conn()
-                    c = conn.cursor()
-                    c.execute("UPDATE anagrafica_pv SET stato = %s WHERE id = %s", (nuovo_st, sel_pv[0]))
-                    conn.commit()
-                    conn.close()
-                    st.rerun()
-
-    # --- TAB 3: TIPOLOGIE GUASTI TECNICI ---
-    with tab3:
-        conn = get_conn()
-        c = conn.cursor()
-        c.execute("SELECT id, tipologia, stato FROM tipologie_guasti ORDER BY id ASC")
-        tips = c.fetchall()
-        conn.close()
-
-        t1, t2 = st.columns([1.3, 1])
-        with t1:
-            st.subheader("Tipologie Guasti Tecnici")
-            st.dataframe(pd.DataFrame(tips, columns=["ID", "Tipologia", "Stato"]), use_container_width=True, hide_index=True)
-        with t2:
-            with st.form("form_tipologia", clear_on_submit=True):
-                nuova_tip = st.text_input("Nuova Tipologia Guasto *")
-                if st.form_submit_button("➕ Aggiungi Tipologia", type="primary", use_container_width=True):
-                    if nuova_tip.strip():
-                        try:
+                sel_pv = pv_map[st.selectbox("Seleziona Punto Vendita:", list(pv_map.keys()))]
+                with st.form("form_mod_pv"):
+                    idx_f = famiglie.index(sel_pv[1]) if sel_pv[1] in famiglie else 0
+                    fam_m_sel = st.selectbox("Famiglia / Insegna:", ["+ Nuova Famiglia..."] + famiglie, index=idx_f + 1)
+                    fam_m_txt = st.text_input("Se nuova, scrivi nome Famiglia:")
+                    pv_m_txt = st.text_input("Nome Punto Vendita:", value=sel_pv[2])
+                    b_m1, b_m2 = st.columns(2)
+                    if b_m1.form_submit_button("💾 Aggiorna", type="primary", use_container_width=True):
+                        f_ok = fam_m_txt.strip() if fam_m_sel == "+ Nuova Famiglia..." else fam_m_sel
+                        if f_ok and pv_m_txt.strip():
                             conn = get_conn()
                             c = conn.cursor()
-                            c.execute("INSERT INTO tipologie_guasti (tipologia, stato) VALUES (%s, 'ATTIVO')", (nuova_tip.strip(),))
+                            c.execute("UPDATE anagrafica_pv SET insegna=%s, punto_vendita=%s WHERE id=%s",
+                                      (f_ok, pv_m_txt.strip(), sel_pv[0]))
                             conn.commit()
                             conn.close()
+                            st.toast("✅ Punto Vendita aggiornato!")
                             st.rerun()
-                        except Exception:
-                            st.error("Tipologia già presente.")
-            if tips:
-                tip_map = {f"[{t[2]}] {t[1]}": t for t in tips}
-                sel_tip = tip_map[st.selectbox("Attiva / Cessa Tipologia:", list(tip_map.keys()))]
-                if st.button("🔄 Attiva / Cessa Tipologia", use_container_width=True):
-                    ns = "CESSATO" if str(sel_tip[2]).upper() == "ATTIVO" else "ATTIVO"
-                    conn = get_conn()
-                    c = conn.cursor()
-                    c.execute("UPDATE tipologie_guasti SET stato = %s WHERE id = %s", (ns, sel_tip[0]))
-                    conn.commit()
-                    conn.close()
-                    st.rerun()
-
-    # --- TAB 4: REPORT CENTRALE & VERBALI TURNO ---
-    with tab4:
+                    if b_m2.form_submit_button("🔄 Attiva/Cessa", use_container_width=True):
+                        nuovo_st = "CESSATO" if str(sel_pv[3]).upper() == "ATTIVO" else "ATTIVO"
+                        conn = get_conn()
+                        c = conn.cursor()
+                        c.execute("UPDATE anagrafica_pv SET stato = %s WHERE id = %s", (nuovo_st, sel_pv[0]))
+                        conn.commit()
+                        conn.close()
+                        st.rerun()
+    # --- TAB 2: REPORT CENTRALE & VERBALI TURNO (TUTTI GLI OPERATORI) ---
+    with tabs[1]:
         st.subheader("📤 Report Inefficienze Tecniche Aperte (Centrale Operativa)")
         conn = get_conn()
         c = conn.cursor()
@@ -174,12 +95,14 @@ def render_admin_panel():
                      FROM postit_attivi WHERE stato = 'Aperto' AND categoria IN ('Inefficienza', 'Manutenzione')
                      ORDER BY id DESC""")
         rep_rows = c.fetchall()
-        c.execute("SELECT id, operatore, inizio_turno, fine_turno, aperti, modificati, chiusi, attivi_lasciati, scaduti_lasciati, dettaglio_consegna FROM verbali_turno ORDER BY id DESC LIMIT 30")
+        c.execute("""SELECT id, operatore, inizio_turno, fine_turno, aperti, modificati, chiusi,
+                            attivi_lasciati, scaduti_lasciati, dettaglio_consegna
+                     FROM verbali_turno ORDER BY id DESC LIMIT 30""")
         verb_rows = c.fetchall()
         conn.close()
 
         if rep_rows:
-            df_rep = pd.DataFrame(rep_rows, columns=["ID Ticket", "Insegna", "Punto Vendita", "Categoria", "Tipologia Guasto", "Data Apertura", "Operatore", "Descrizione Anomalia"])
+            df_rep = pd.DataFrame(rep_rows, columns=["ID Ticket", "Famiglia", "Punto Vendita", "Categoria", "Tipologia Guasto", "Data Apertura", "Operatore", "Descrizione Anomalia"])
             st.dataframe(df_rep, use_container_width=True, hide_index=True)
             csv_data = df_rep.to_csv(index=False, sep=";").encode("utf-8-sig")
             st.download_button("📥 Scarica Report Inefficienze (.CSV per Excel)", csv_data,
@@ -199,3 +122,74 @@ def render_admin_panel():
             st.text_area("Contenuto Verbale:", value=testo_v, height=200)
         else:
             st.info("Nessun verbale registrato finora.")
+
+    # --- TAB 3 E 4: SOLO ADMIN ---
+    if is_admin:
+        with tabs[2]:
+            conn = get_conn()
+            c = conn.cursor()
+            c.execute("SELECT id, nome, ruolo, stato FROM operatori ORDER BY nome ASC")
+            ops = c.fetchall()
+            conn.close()
+
+            admin_attivi = sum(1 for o in ops if str(o[2]).upper() == "ADMIN" and str(o[3]).upper() == "ATTIVO")
+            c_left, c_right = st.columns([1.2, 1])
+            with c_left:
+                st.subheader("Elenco Turnisti")
+                st.dataframe(pd.DataFrame(ops, columns=["ID", "Nome", "Ruolo", "Stato"]), use_container_width=True, hide_index=True)
+            with c_right:
+                with st.form("form_nuovo_op", clear_on_submit=True):
+                    nuovo_nome = st.text_input("Nome e Cognome Turnista *")
+                    nuovo_ruolo = st.selectbox("Ruolo", ["OPERATORE", "ADMIN"])
+                    if st.form_submit_button("➕ Aggiungi Turnista", type="primary", use_container_width=True) and nuovo_nome.strip():
+                        try:
+                            conn = get_conn()
+                            c = conn.cursor()
+                            c.execute("INSERT INTO operatori (nome, ruolo, stato) VALUES (%s, %s, 'ATTIVO')", (nuovo_nome.strip(), nuovo_ruolo))
+                            conn.commit()
+                            conn.close()
+                            st.rerun()
+                        except Exception:
+                            st.error("Turnista già presente.")
+                if ops:
+                    op_map = {f"[{o[3]} - {o[2]}] {o[1]}": o for o in ops}
+                    sel = op_map[st.selectbox("Gestisci Turnista:", list(op_map.keys()))]
+                    b1, b2 = st.columns(2)
+                    if b1.button("🔄 Attiva / Cessa", use_container_width=True):
+                        ns = "CESSATO" if str(sel[3]).upper() == "ATTIVO" else "ATTIVO"
+                        if ns == "CESSATO" and str(sel[2]).upper() == "ADMIN" and admin_attivi <= 1:
+                            st.error("Bloccato: deve restare almeno un ADMIN attivo!")
+                        else:
+                            conn = get_conn(); c = conn.cursor()
+                            c.execute("UPDATE operatori SET stato = %s WHERE id = %s", (ns, sel[0]))
+                            conn.commit(); conn.close(); st.rerun()
+                    if b2.button("🛡️ Cambia Ruolo", use_container_width=True):
+                        nr = "OPERATORE" if str(sel[2]).upper() == "ADMIN" else "ADMIN"
+                        if nr == "OPERATORE" and admin_attivi <= 1:
+                            st.error("Bloccato: deve restare almeno un ADMIN attivo!")
+                        else:
+                            conn = get_conn(); c = conn.cursor()
+                            c.execute("UPDATE operatori SET ruolo = %s WHERE id = %s", (nr, sel[0]))
+                            conn.commit(); conn.close(); st.rerun()
+
+        with tabs[3]:
+            conn = get_conn(); c = conn.cursor()
+            c.execute("SELECT id, tipologia, stato FROM tipologie_guasti ORDER BY id ASC")
+            tips = c.fetchall(); conn.close()
+            t1, t2 = st.columns([1.3, 1])
+            t1.dataframe(pd.DataFrame(tips, columns=["ID", "Tipologia", "Stato"]), use_container_width=True, hide_index=True)
+            with t2:
+                with st.form("form_tip", clear_on_submit=True):
+                    nt = st.text_input("Nuova Tipologia Guasto *")
+                    if st.form_submit_button("➕ Aggiungi", type="primary", use_container_width=True) and nt.strip():
+                        conn = get_conn(); c = conn.cursor()
+                        c.execute("INSERT INTO tipologie_guasti (tipologia, stato) VALUES (%s, 'ATTIVO') ON CONFLICT DO NOTHING", (nt.strip(),))
+                        conn.commit(); conn.close(); st.rerun()
+                if tips:
+                    t_map = {f"[{t[2]}] {t[1]}": t for t in tips}
+                    st_sel = t_map[st.selectbox("Attiva / Cessa:", list(t_map.keys()))]
+                    if st.button("🔄 Cambia Stato Tipologia", use_container_width=True):
+                        ns = "CESSATO" if str(st_sel[2]).upper() == "ATTIVO" else "ATTIVO"
+                        conn = get_conn(); c = conn.cursor()
+                        c.execute("UPDATE tipologie_guasti SET stato = %s WHERE id = %s", (ns, st_sel[0]))
+                        conn.commit(); conn.close(); st.rerun()
