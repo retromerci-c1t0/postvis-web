@@ -1,3 +1,4 @@
+import os
 import streamlit as st
 import html as html_lib
 from datetime import datetime
@@ -13,15 +14,14 @@ st.set_page_config(page_title="Post-Vis Web", page_icon="📌", layout="wide")
 
 def get_colori_postit(cat, is_archiviato, is_scaduto):
     if is_archiviato:
-        return "#e2e8f0", "#64748b", "#1e293b", "1.5px"
+        return "#cbd5e1", "#64748b", "#1e293b", "1.5px"
     c = (cat or "").upper()
-    # Colori FLUO brillanti stile veri post-it
-    if "URGENTE" in c: bg, bd, tx = "#fda4af", "#e11d48", "#881337"       # Rosa/Corallo Fluo
-    elif "PORTIERATO" in c: bg, bd, tx = "#7dd3fc", "#0284c7", "#0c4a6e"  # Azzurro Fluo
-    elif "VIDEO RONDA" in c: bg, bd, tx = "#d8b4fe", "#9333ea", "#4c1d95" # Viola/Lilla Fluo
-    elif "INEFFICIENZA" in c: bg, bd, tx = "#fdba74", "#ea580c", "#7c2d12"# Arancio Fluo
-    elif "MANUTENZIONE" in c: bg, bd, tx = "#fef08a", "#ca8a04", "#713f12"# Giallo Post-it Fluo
-    elif "PERMANENTE" in c: bg, bd, tx = "#86efac", "#16a34a", "#14532d"  # Verde Lime Fluo
+    if "URGENTE" in c: bg, bd, tx = "#fda4af", "#e11d48", "#881337"
+    elif "PORTIERATO" in c: bg, bd, tx = "#7dd3fc", "#0284c7", "#0c4a6e"
+    elif "VIDEO RONDA" in c: bg, bd, tx = "#d8b4fe", "#9333ea", "#4c1d95"
+    elif "INEFFICIENZA" in c: bg, bd, tx = "#fdba74", "#ea580c", "#7c2d12"
+    elif "MANUTENZIONE" in c: bg, bd, tx = "#fef08a", "#ca8a04", "#713f12"
+    elif "PERMANENTE" in c: bg, bd, tx = "#86efac", "#16a34a", "#14532d"
     else: bg, bd, tx = "#f1f5f9", "#64748b", "#1e293b"
     if is_scaduto:
         return bg, "#dc2626", tx, "3.5px"
@@ -60,7 +60,6 @@ def disegna_card_postit(row, is_archiviato=False):
     footer_col = "#dc2626" if scaduto else "#1e293b"
     key_pfx = f"st_{pid}" if is_archiviato else f"at_{pid}"
 
-    # Elimina il gap vuoto di Streamlit tra le card in verticale per pareggiare la distanza orizzontale
     st.markdown(f"""
     <style>
     div[data-testid="stColumn"] > div > div[data-testid="stVerticalBlock"] {{
@@ -113,90 +112,21 @@ def disegna_card_postit(row, is_archiviato=False):
         st.session_state.dialog_azioni_arch = is_archiviato
         st.session_state.pop("sub_azione_ticket", None)
         st.rerun()
-
-def main():
-    if "toast_msg" in st.session_state:
-        st.toast(st.session_state.pop("toast_msg"))
-
-    if "operatore" not in st.session_state:
-        st.title("📌 Post-Vis Web — Centrale Operativa")
-        with st.form("login_form"):
-            nome_in = st.text_input("Inserisci il tuo nome operatore:")
-            if st.form_submit_button("Conferma Login", type="primary"):
-                op_uff, ruolo = check_login(nome_in)
-                if op_uff:
-                    st.session_state.operatore = op_uff
-                    st.session_state.ruolo = ruolo
-                    st.session_state.inizio_turno = now_it()
-                    st.session_state.g1, st.session_state.g2, st.session_state.g3 = True, False, False
-                    st.session_state.vista_corrente = "bacheca"
-                    st.rerun()
-                else:
-                    st.error("❌ Operatore non trovato o cessato.")
-        return
-
+@st.fragment(run_every="5m")
+def render_bacheca_h24():
     attivi_all = get_tutti_postit("postit_attivi")
+    storico_all = get_tutti_postit("postit_storico")
     scaduti_tot = sum(1 for r in attivi_all if is_postit_scaduto(r[5], r[7], False))
 
-    # --- PLANCIA SUPERIORE ---
-    h1, h2, h3, h4, h5 = st.columns([2.2, 1.3, 1.4, 1.3, 1.2])
-    h1.markdown(f"### 👤 {st.session_state.operatore} `({st.session_state.ruolo})`")
     if scaduti_tot > 0:
-        h1.error(f"🚨 **{scaduti_tot} POST-IT SCADUTI** da verificare in bacheca!")
-    if h2.button("➕ NUOVO POST-IT", type="primary", use_container_width=True):
-        st.session_state.dialog_postit_id = 0
-        st.rerun()
+        st.error(f"🚨 **VERIFICHE PENDENTI H24:** Ci sono **{scaduti_tot} post-it SCADUTI** da verificare in bacheca! *(Ultimo controllo: {now_it().strftime('%H:%M')})*")
 
-    lbl_man = "📋 TORNA BACHECA" if st.session_state.get("vista_corrente") == "admin" else "🛠️ ANAGRAFICHE / REPORT"
-    if h3.button(lbl_man, use_container_width=True):
-        st.session_state.vista_corrente = "bacheca" if st.session_state.get("vista_corrente") == "admin" else "admin"
-        st.rerun()
-    if h4.button("🔄 CAMBIO TURNO", use_container_width=True):
-        st.session_state.clear()
-        st.rerun()
-    if h5.button("🚪 FINE TURNO", use_container_width=True):
-        st.session_state.conferma_uscita = True
-        st.rerun()
-
-    if st.session_state.get("conferma_uscita"):
-        with st.container(border=True):
-            st.warning(f"Confermi l'uscita di **{st.session_state.operatore}** e la generazione del Verbale di Fine Turno?")
-            u1, u2 = st.columns(2)
-            if u1.button("✅ Conferma e Genera Verbale", type="primary", use_container_width=True):
-                verbale = genera_verbale_fine_turno(st.session_state.operatore, st.session_state.inizio_turno)
-                st.session_state.verbale_pronto = verbale
-                st.session_state.conferma_uscita = False
-                st.rerun()
-            if u2.button("Annulla", use_container_width=True):
-                st.session_state.conferma_uscita = False
-                st.rerun()
-
-    if "verbale_pronto" in st.session_state:
-        st.success("✅ Verbale di Fine Turno registrato!")
-        st.text_area("Riepilogo Consegna:", value=st.session_state.verbale_pronto, height=220)
-        d1, d2 = st.columns(2)
-        d1.download_button("📥 Scarica Verbale (.TXT)", st.session_state.verbale_pronto,
-                           file_name=f"Verbale_{now_it().strftime('%Y-%m-%d_%H-%M')}_{st.session_state.operatore}.txt",
-                           type="primary", use_container_width=True)
-        if d2.button("Chiudi Sessione", use_container_width=True):
-            st.session_state.clear()
-            st.rerun()
-        return
-
-    st.divider()
-    if st.session_state.get("vista_corrente") == "admin":
-        render_admin_panel()
-        return
-
-    # --- FILTRI RICERCA (FAMIGLIA, PV E TESTO) ---
-    f1, f2, f3, f4 = st.columns([1.5, 1.5, 2, 1])
+    f1, f2, f3 = st.columns([1.5, 1.5, 2.5])
     insegne = ["Tutte le Famiglie"] + get_insegne_attive()
     sel_ins = f1.selectbox("Filtra Famiglia:", insegne)
     negozi = ["Tutti i PV"] + (get_negozi_attivi(sel_ins) if sel_ins != "Tutte le Famiglie" else [])
     sel_pv = f2.selectbox("Filtra Punto Vendita:", negozi)
     ricerca = f3.text_input("🔍 Cerca Testo (sito, nota, operatore)...")
-    ha_filtro = (sel_ins != "Tutte le Famiglie" or sel_pv != "Tutti i PV" or bool(ricerca.strip()))
-    includi_storico = f4.checkbox("Includi Archiviati", value=False, disabled=not ha_filtro)
 
     def match_filtro(r, is_st=False):
         ins_v, pv_v, cat_v, op_v, nota_v = (r[4], r[5], r[6], r[2], r[9]) if is_st else (r[3], r[4], r[5], r[2], r[8])
@@ -208,17 +138,20 @@ def main():
         return True
 
     filtrati_attivi = [r for r in attivi_all if match_filtro(r, False)]
+    filtrati_storico = [r for r in storico_all if match_filtro(r, True)]
     c1_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_1)
     c2_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_2)
     c3_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_3)
 
-    b1, b2, b3 = st.columns(3)
+    b1, b2, b3, b4 = st.columns(4)
     if b1.button(f"{'🟢' if st.session_state.g1 else '⚪'} OPERATIVI ({c1_cnt})", use_container_width=True):
         st.session_state.g1 = not st.session_state.g1; st.rerun()
     if b2.button(f"{'🟡' if st.session_state.g2 else '⚪'} TECNICI ({c2_cnt})", use_container_width=True):
         st.session_state.g2 = not st.session_state.g2; st.rerun()
     if b3.button(f"{'🔵' if st.session_state.g3 else '⚪'} CONSEGNE / VARIE ({c3_cnt})", use_container_width=True):
         st.session_state.g3 = not st.session_state.g3; st.rerun()
+    if b4.button(f"{'🗄️' if st.session_state.g4 else '⚪'} ARCHIVIATI ({len(filtrati_storico)})", use_container_width=True):
+        st.session_state.g4 = not st.session_state.g4; st.rerun()
 
     visibili = []
     for r in filtrati_attivi:
@@ -226,10 +159,9 @@ def main():
         if (g == 1 and st.session_state.g1) or (g == 2 and st.session_state.g2) or (g == 3 and st.session_state.g3):
             visibili.append((r, False))
 
-    if ha_filtro and includi_storico:
-        for r in get_tutti_postit("postit_storico"):
-            if match_filtro(r, True):
-                visibili.append((r, True))
+    if st.session_state.g4:
+        for r in filtrati_storico:
+            visibili.append((r, True))
 
     if not visibili:
         st.info("Nessun post-it da mostrare con i filtri selezionati.")
@@ -239,14 +171,80 @@ def main():
             with cols[idx % 3]:
                 disegna_card_postit(row, is_st)
 
+def main():
+    if "toast_msg" in st.session_state:
+        st.toast(st.session_state.pop("toast_msg"))
+
+    if "operatore" not in st.session_state:
+        c_log1, c_log2 = st.columns([4, 1])
+        c_log1.title("📌 Post-Vis Web — Centrale Operativa")
+        if os.path.exists("logo.png"):
+            c_log2.image("logo.png", width=130)
+        with st.form("login_form"):
+            nome_in = st.text_input("Inserisci il tuo nome operatore:")
+            if st.form_submit_button("Conferma Login", type="primary"):
+                op_uff, ruolo = check_login(nome_in)
+                if op_uff:
+                    st.session_state.operatore = op_uff
+                    st.session_state.ruolo = ruolo
+                    st.session_state.inizio_turno = now_it()
+                    st.session_state.g1, st.session_state.g2, st.session_state.g3, st.session_state.g4 = True, False, False, False
+                    st.session_state.vista_corrente = "bacheca"
+                    st.rerun()
+                else:
+                    st.error("❌ Operatore non trovato o cessato.")
+        return
+
+    h1, h2, h3, h4, h5, h6 = st.columns([2.1, 1.2, 1.4, 1.2, 1.1, 0.8])
+    h1.markdown(f"### 👤 {st.session_state.operatore} `({st.session_state.ruolo})`")
+    if h2.button("➕ NUOVO POST-IT", type="primary", use_container_width=True):
+        st.session_state.dialog_postit_id = 0; st.rerun()
+    lbl_man = "📋 BACHECA" if st.session_state.get("vista_corrente") == "admin" else "🛠️ ANAGRAFICHE"
+    if h3.button(lbl_man, use_container_width=True):
+        st.session_state.vista_corrente = "bacheca" if st.session_state.get("vista_corrente") == "admin" else "admin"; st.rerun()
+    if h4.button("🔄 CAMBIO TURNO", use_container_width=True):
+        st.session_state.clear(); st.rerun()
+    if h5.button("🚪 FINE TURNO", use_container_width=True):
+        st.session_state.conferma_uscita = True; st.rerun()
+    if os.path.exists("logo.png"):
+        h6.image("logo.png", use_container_width=True)
+
+    if st.session_state.get("conferma_uscita"):
+        with st.container(border=True):
+            st.warning(f"Confermi l'uscita di **{st.session_state.operatore}** e la generazione del Verbale di Fine Turno?")
+            u1, u2 = st.columns(2)
+            if u1.button("✅ Conferma e Genera Verbale", type="primary", use_container_width=True):
+                st.session_state.verbale_pronto = genera_verbale_fine_turno(st.session_state.operatore, st.session_state.inizio_turno)
+                st.session_state.conferma_uscita = False; st.rerun()
+            if u2.button("Annulla", use_container_width=True):
+                st.session_state.conferma_uscita = False; st.rerun()
+
+    if "verbale_pronto" in st.session_state:
+        st.success("✅ Verbale di Fine Turno registrato!")
+        st.text_area("Riepilogo Consegna:", value=st.session_state.verbale_pronto, height=220)
+        d1, d2 = st.columns(2)
+        d1.download_button("📥 Scarica Verbale (.TXT)", st.session_state.verbale_pronto,
+                           file_name=f"Verbale_{now_it().strftime('%Y-%m-%d_%H-%M')}_{st.session_state.operatore}.txt",
+                           type="primary", use_container_width=True)
+        if d2.button("Chiudi Sessione", use_container_width=True):
+            st.session_state.clear(); st.rerun()
+        return
+
+    st.divider()
+    if st.session_state.get("vista_corrente") == "admin":
+        render_admin_panel()
+    else:
+        render_bacheca_h24()
+
     if "dialog_postit_id" in st.session_state:
         pid = st.session_state.dialog_postit_id
-        row_edit = next((r for r in attivi_all if r[0] == pid), None) if pid > 0 else None
+        attivi_now = get_tutti_postit("postit_attivi")
+        row_edit = next((r for r in attivi_now if r[0] == pid), None) if pid > 0 else None
         frm_postit_dialog(row_edit)
     elif "dialog_azioni_id" in st.session_state:
         pid = st.session_state.dialog_azioni_id
         is_st = st.session_state.get("dialog_azioni_arch", False)
-        sorg = get_tutti_postit("postit_storico") if is_st else attivi_all
+        sorg = get_tutti_postit("postit_storico") if is_st else get_tutti_postit("postit_attivi")
         row_az = next((r for r in sorg if r[0] == pid), None)
         if row_az:
             frm_azioni_dialog(row_az, is_st)
