@@ -20,13 +20,23 @@ GRUPPO_3 = ["PERMANENTE (Consegna)", "Varie"]
 def get_conn():
     return psycopg2.connect(st.secrets["DATABASE_URL"].strip())
 
-def check_login(nome):
+def check_login(nome, pin):
     conn = get_conn()
     c = conn.cursor()
-    c.execute("SELECT nome, ruolo FROM operatori WHERE LOWER(nome) = %s AND UPPER(stato) = 'ATTIVO'", (nome.strip().lower(),))
+    c.execute("""SELECT nome, ruolo, COALESCE(pin, '0000') FROM operatori
+                 WHERE LOWER(nome) = %s AND UPPER(stato) = 'ATTIVO'""", (nome.strip().lower(),))
     row = c.fetchone()
     conn.close()
-    return (row[0], row[1].upper()) if row else (None, None)
+    if row and str(row[2]).strip() == str(pin).strip():
+        return row[0], row[1].upper()
+    return None, None
+
+def cambia_pin_operatore(nome, nuovo_pin):
+    conn = get_conn()
+    c = conn.cursor()
+    c.execute("UPDATE operatori SET pin = %s WHERE LOWER(nome) = %s", (str(nuovo_pin).strip(), nome.strip().lower()))
+    conn.commit()
+    conn.close()
 
 def genera_nuovo_id(c):
     c.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM (SELECT id FROM postit_attivi UNION ALL SELECT id FROM postit_storico) AS t")
