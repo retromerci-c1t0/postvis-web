@@ -12,6 +12,22 @@ from admin_panel import render_admin_panel
 
 st.set_page_config(page_title="Post-Vis Web", page_icon="📌", layout="wide")
 
+# CSS globale unico per velocizzare il rendering su mobile
+st.markdown("""
+<style>
+div[data-testid="stColumn"] > div > div[data-testid="stVerticalBlock"] { gap: 0.75rem !important; }
+div[class*="st-key-click_at_"], div[class*="st-key-click_st_"] { margin-top: -12px !important; margin-bottom: 0px !important; }
+div[class*="st-key-click_at_"] button, div[class*="st-key-click_st_"] button {
+    border-top: 1px dashed #64748b !important;
+    border-radius: 0 0 10px 10px !important;
+    font-weight: 800 !important;
+    font-size: 13px !important;
+    padding: 6px 12px !important;
+    min-height: 36px !important;
+}
+</style>
+""", unsafe_allow_html=True)
+
 def get_stato_scadenza(cat, data_fine, is_archiviato):
     """Ritorna: ('archiviato'|'permanente'|'scaduto'|'in_scadenza'|'regolare', min_mancanti)"""
     if is_archiviato:
@@ -77,20 +93,6 @@ def disegna_card_postit(row, is_archiviato=False):
     key_pfx = f"st_{pid}" if is_archiviato else f"at_{pid}"
 
     st.markdown(f"""
-    <style>
-    div[data-testid="stColumn"] > div > div[data-testid="stVerticalBlock"] {{ gap: 0.75rem !important; }}
-    .st-key-click_{key_pfx} {{ margin-top: -12px !important; margin-bottom: 0px !important; }}
-    .st-key-click_{key_pfx} button {{
-        background-color: {bg} !important; color: {text} !important;
-        border: {weight} solid {border} !important; border-top: 1px dashed {border} !important;
-        border-radius: 0 0 10px 10px !important; font-weight: 800 !important;
-        font-size: 13px !important; padding: 6px 12px !important; min-height: 36px !important;
-    }}
-    .st-key-click_{key_pfx} button:hover {{ filter: brightness(0.93) !important; color: {text} !important; }}
-    </style>
-    """, unsafe_allow_html=True)
-
-    st.markdown(f"""
     <div style="background:{bg}; border:{weight} solid {border}; border-bottom:none; border-radius:10px 10px 0 0;
                 padding:14px 14px 12px 14px; font-family:'Segoe UI',sans-serif; min-height:175px;
                 display:flex; flex-direction:column; justify-content:space-between;">
@@ -115,6 +117,7 @@ def disegna_card_postit(row, is_archiviato=False):
         st.session_state.dialog_azioni_arch = is_archiviato
         st.session_state.pop("sub_azione_ticket", None)
         st.rerun()
+
 @st.fragment(run_every="5m")
 def render_bacheca_h24():
     for k, default in [("g1", True), ("g2", False), ("g3", False), ("g4", False)]:
@@ -131,7 +134,6 @@ def render_bacheca_h24():
         if scaduti_tot > 0: msg_alert.append(f"🚨 **{scaduti_tot} SCADUTI**")
         if in_scad_tot > 0: msg_alert.append(f"⏰ **{in_scad_tot} IN SCADENZA (< 2h)**")
         st.error(f"**CONTROLLO H24 ({now_it().strftime('%H:%M')}):** " + " • ".join(msg_alert))
-
     f1, f2, f3 = st.columns([1.5, 1.5, 2.5])
     insegne = ["Tutte le Famiglie"] + get_insegne_attive()
     sel_ins = f1.selectbox("Filtra Famiglia:", insegne)
@@ -150,6 +152,15 @@ def render_bacheca_h24():
 
     filtrati_attivi = [r for r in attivi_all if match_filtro(r, False)]
     filtrati_storico = [r for r in storico_all if match_filtro(r, True)]
+
+    # Ordinamento automatico per urgenza: Scaduti (0) -> In scadenza (1) -> Regolari (2) -> Permanenti (3)
+    def priorita_urgenza(r):
+        stato, diff = get_stato_scadenza(r[5], r[7], False)
+        mappa = {"scaduto": 0, "in_scadenza": 1, "regolare": 2, "permanente": 3}
+        return (mappa.get(stato, 2), diff)
+
+    filtrati_attivi.sort(key=priorita_urgenza)
+
     c1_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_1)
     c2_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_2)
     c3_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_3)
