@@ -12,22 +12,6 @@ from admin_panel import render_admin_panel
 
 st.set_page_config(page_title="Post-Vis Web", page_icon="📌", layout="wide")
 
-# CSS globale unico per velocizzare il rendering su mobile
-st.markdown("""
-<style>
-div[data-testid="stColumn"] > div > div[data-testid="stVerticalBlock"] { gap: 0.75rem !important; }
-div[class*="st-key-click_at_"], div[class*="st-key-click_st_"] { margin-top: -12px !important; margin-bottom: 0px !important; }
-div[class*="st-key-click_at_"] button, div[class*="st-key-click_st_"] button {
-    border-top: 1px dashed #64748b !important;
-    border-radius: 0 0 10px 10px !important;
-    font-weight: 800 !important;
-    font-size: 13px !important;
-    padding: 6px 12px !important;
-    min-height: 36px !important;
-}
-</style>
-""", unsafe_allow_html=True)
-
 def get_stato_scadenza(cat, data_fine, is_archiviato):
     """Ritorna: ('archiviato'|'permanente'|'scaduto'|'in_scadenza'|'regolare', min_mancanti)"""
     if is_archiviato:
@@ -91,7 +75,6 @@ def disegna_card_postit(row, is_archiviato=False):
     badge = html_lib.escape(cat.upper() + (f" • [{sottocat.upper()}]" if sottocat else ""))
     footer_col = "#dc2626" if stato_scad == "scaduto" else ("#c2410c" if stato_scad == "in_scadenza" else "#1e293b")
     key_pfx = f"st_{pid}" if is_archiviato else f"at_{pid}"
-
     st.markdown(f"""
     <style>
     div[data-testid="stColumn"] > div > div[data-testid="stVerticalBlock"] {{ gap: 0.75rem !important; }}
@@ -155,7 +138,6 @@ def render_bacheca_h24():
     negozi = ["Tutti i PV"] + (get_negozi_attivi(sel_ins) if sel_ins != "Tutte le Famiglie" else [])
     sel_pv = f2.selectbox("Filtra Punto Vendita:", negozi)
     ricerca = f3.text_input("🔍 Cerca Testo (sito, nota, operatore)...")
-
     def match_filtro(r, is_st=False):
         ins_v, pv_v, cat_v, op_v, nota_v = (r[4], r[5], r[6], r[2], r[9]) if is_st else (r[3], r[4], r[5], r[2], r[8])
         if sel_ins != "Tutte le Famiglie" and ins_v != sel_ins: return False
@@ -167,58 +149,6 @@ def render_bacheca_h24():
 
     filtrati_attivi = [r for r in attivi_all if match_filtro(r, False)]
     filtrati_storico = [r for r in storico_all if match_filtro(r, True)]
-    c1_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_1)
-    c2_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_2)
-    c3_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_3)
-
-    b1, b2, b3, b4 = st.columns(4)
-    if b1.button(f"{'🟢' if st.session_state.g1 else '⚪'} OPERATIVI ({c1_cnt})", use_container_width=True):
-        st.session_state.g1 = not st.session_state.g1; st.rerun()
-    if b2.button(f"{'🟡' if st.session_state.g2 else '⚪'} TECNICI ({c2_cnt})", use_container_width=True):
-        st.session_state.g2 = not st.session_state.g2; st.rerun()
-    if b3.button(f"{'🔵' if st.session_state.g3 else '⚪'} CONSEGNE / VARIE ({c3_cnt})", use_container_width=True):
-        st.session_state.g3 = not st.session_state.g3; st.rerun()
-    if b4.button(f"{'🗄️' if st.session_state.g4 else '⚪'} ARCHIVIATI ({len(filtrati_storico)})", use_container_width=True):
-        st.session_state.g4 = not st.session_state.g4; st.rerun()
-
-    visibili = []
-    for r in filtrati_attivi:
-        g = 1 if r[5] in GRUPPO_1 else (2 if r[5] in GRUPPO_2 else 3)
-        if (g == 1 and st.session_state.g1) or (g == 2 and st.session_state.g2) or (g == 3 and st.session_state.g3):
-            visibili.append((r, False))
-    if st.session_state.g4:
-        for r in filtrati_storico:
-            visibili.append((r, True))
-
-    if not visibili:
-        st.info("Nessun post-it da mostrare con i filtri selezionati.")
-    else:
-        cols = st.columns(3)
-        for idx, (row, is_st) in enumerate(visibili):
-            with cols[idx % 3]:
-                disegna_card_postit(row, is_st)
-
-
-    def match_filtro(r, is_st=False):
-        ins_v, pv_v, cat_v, op_v, nota_v = (r[4], r[5], r[6], r[2], r[9]) if is_st else (r[3], r[4], r[5], r[2], r[8])
-        if sel_ins != "Tutte le Famiglie" and ins_v != sel_ins: return False
-        if sel_pv != "Tutti i PV" and pv_v != sel_pv: return False
-        if ricerca.strip():
-            blob = f"{ins_v} {pv_v} {cat_v} {op_v} {nota_v}".upper()
-            if ricerca.strip().upper() not in blob: return False
-        return True
-
-    filtrati_attivi = [r for r in attivi_all if match_filtro(r, False)]
-    filtrati_storico = [r for r in storico_all if match_filtro(r, True)]
-
-    # Ordinamento automatico per urgenza: Scaduti (0) -> In scadenza (1) -> Regolari (2) -> Permanenti (3)
-    def priorita_urgenza(r):
-        stato, diff = get_stato_scadenza(r[5], r[7], False)
-        mappa = {"scaduto": 0, "in_scadenza": 1, "regolare": 2, "permanente": 3}
-        return (mappa.get(stato, 2), diff)
-
-    filtrati_attivi.sort(key=priorita_urgenza)
-
     c1_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_1)
     c2_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_2)
     c3_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_3)
