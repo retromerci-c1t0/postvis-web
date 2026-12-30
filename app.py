@@ -148,12 +148,56 @@ def render_bacheca_h24():
         if scaduti_tot > 0: msg_alert.append(f"🚨 **{scaduti_tot} SCADUTI**")
         if in_scad_tot > 0: msg_alert.append(f"⏰ **{in_scad_tot} IN SCADENZA (< 2h)**")
         st.error(f"**CONTROLLO H24 ({now_it().strftime('%H:%M')}):** " + " • ".join(msg_alert))
+
     f1, f2, f3 = st.columns([1.5, 1.5, 2.5])
     insegne = ["Tutte le Famiglie"] + get_insegne_attive()
     sel_ins = f1.selectbox("Filtra Famiglia:", insegne)
     negozi = ["Tutti i PV"] + (get_negozi_attivi(sel_ins) if sel_ins != "Tutte le Famiglie" else [])
     sel_pv = f2.selectbox("Filtra Punto Vendita:", negozi)
     ricerca = f3.text_input("🔍 Cerca Testo (sito, nota, operatore)...")
+
+    def match_filtro(r, is_st=False):
+        ins_v, pv_v, cat_v, op_v, nota_v = (r[4], r[5], r[6], r[2], r[9]) if is_st else (r[3], r[4], r[5], r[2], r[8])
+        if sel_ins != "Tutte le Famiglie" and ins_v != sel_ins: return False
+        if sel_pv != "Tutti i PV" and pv_v != sel_pv: return False
+        if ricerca.strip():
+            blob = f"{ins_v} {pv_v} {cat_v} {op_v} {nota_v}".upper()
+            if ricerca.strip().upper() not in blob: return False
+        return True
+
+    filtrati_attivi = [r for r in attivi_all if match_filtro(r, False)]
+    filtrati_storico = [r for r in storico_all if match_filtro(r, True)]
+    c1_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_1)
+    c2_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_2)
+    c3_cnt = sum(1 for r in filtrati_attivi if r[5] in GRUPPO_3)
+
+    b1, b2, b3, b4 = st.columns(4)
+    if b1.button(f"{'🟢' if st.session_state.g1 else '⚪'} OPERATIVI ({c1_cnt})", use_container_width=True):
+        st.session_state.g1 = not st.session_state.g1; st.rerun()
+    if b2.button(f"{'🟡' if st.session_state.g2 else '⚪'} TECNICI ({c2_cnt})", use_container_width=True):
+        st.session_state.g2 = not st.session_state.g2; st.rerun()
+    if b3.button(f"{'🔵' if st.session_state.g3 else '⚪'} CONSEGNE / VARIE ({c3_cnt})", use_container_width=True):
+        st.session_state.g3 = not st.session_state.g3; st.rerun()
+    if b4.button(f"{'🗄️' if st.session_state.g4 else '⚪'} ARCHIVIATI ({len(filtrati_storico)})", use_container_width=True):
+        st.session_state.g4 = not st.session_state.g4; st.rerun()
+
+    visibili = []
+    for r in filtrati_attivi:
+        g = 1 if r[5] in GRUPPO_1 else (2 if r[5] in GRUPPO_2 else 3)
+        if (g == 1 and st.session_state.g1) or (g == 2 and st.session_state.g2) or (g == 3 and st.session_state.g3):
+            visibili.append((r, False))
+    if st.session_state.g4:
+        for r in filtrati_storico:
+            visibili.append((r, True))
+
+    if not visibili:
+        st.info("Nessun post-it da mostrare con i filtri selezionati.")
+    else:
+        cols = st.columns(3)
+        for idx, (row, is_st) in enumerate(visibili):
+            with cols[idx % 3]:
+                disegna_card_postit(row, is_st)
+
 
     def match_filtro(r, is_st=False):
         ins_v, pv_v, cat_v, op_v, nota_v = (r[4], r[5], r[6], r[2], r[9]) if is_st else (r[3], r[4], r[5], r[2], r[8])
