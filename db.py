@@ -95,6 +95,7 @@ def get_tutti_postit(tabella):
     rows = c.fetchall()
     conn.close()
     return rows
+
 def salva_postit(postit_id, insegna, pv, cat, sottocat, d_inizio, d_fine, note, op, motivo_mod=""):
     conn = get_conn()
     c = conn.cursor()
@@ -119,22 +120,22 @@ def salva_postit(postit_id, insegna, pv, cat, sottocat, d_inizio, d_fine, note, 
     conn.close()
     return new_id
 
-def proroga_postit(postit_id, ore, motivo, op):
+def proroga_postit(postit_id, nuova_scad_str, motivo, op):
     conn = get_conn()
     c = conn.cursor()
-    nuova_scad = (now_it() + timedelta(hours=ore)).strftime('%d/%m/%Y %H:%M')
-    c.execute("UPDATE postit_attivi SET data_fine = %s WHERE id = %s", (nuova_scad, postit_id))
+    c.execute("UPDATE postit_attivi SET data_fine = %s WHERE id = %s", (nuova_scad_str, postit_id))
     mot = motivo.strip() or "Proroga scadenza"
-    registra_cronologia(c, postit_id, "PROROGA", f"{mot} -> Nuova scadenza: {nuova_scad[:11]} {nuova_scad[11:]}", op)
+    registra_cronologia(c, postit_id, "PROROGA", f"{mot} -> Nuova scadenza: {nuova_scad_str}", op)
     conn.commit()
     conn.close()
-    return nuova_scad
+    return nuova_scad_str
 
 def archivia_postit(postit_id, op):
     conn = get_conn()
     c = conn.cursor()
     c.execute("SELECT * FROM postit_attivi WHERE id = %s", (postit_id,))
     row = c.fetchone()
+    esito = False
     if row:
         ora = now_it().strftime('%d/%m/%Y %H:%M')
         sotto = row[9] if len(row) > 9 else ""
@@ -145,8 +146,10 @@ def archivia_postit(postit_id, op):
                   (row[0], row[2], op, row[3], row[4], row[5], row[6], row[7], row[8], ora, sotto))
         registra_cronologia(c, postit_id, "CHIUSURA", "Evento risolto e archiviato.", op)
         c.execute("DELETE FROM postit_attivi WHERE id = %s", (postit_id,))
+        esito = True
     conn.commit()
     conn.close()
+    return esito
 
 def riapri_da_storico(id_vecchio, op):
     conn = get_conn()
