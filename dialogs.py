@@ -78,7 +78,6 @@ def frm_postit_dialog(row=None):
     val_ins_orig = str(row[3]).strip() if is_edit and row[3] else ""
     idx_ins = next((i for i, x in enumerate(insegne) if x.strip().lower() == val_ins_orig.lower()), 0)
     insegna = c1.selectbox("Famiglia / Insegna *", insegne, index=idx_ins, key=f"sel_ins_{pid}")
-
     negozi = get_negozi_attivi(insegna)
     if not negozi:
         c2.warning("Nessun PV attivo per questa Famiglia. Aggiungilo dal box sopra.")
@@ -111,7 +110,7 @@ def frm_postit_dialog(row=None):
 
     st.markdown("**Inizio (Data - Ora : Min)**")
     ci1, ci2, ci3 = st.columns([2, 1, 1])
-    d_in = ci1.date_input("Data Inizio", value=dt_in_def.date(), label_visibility="collapsed", key=f"din_{pid}")
+    d_in = ci1.date_input("Data Inizio", value=dt_in_def.date(), format="DD/MM/YYYY", label_visibility="collapsed", key=f"din_{pid}")
     h_in = ci2.selectbox("Ora Inizio", ore_list, index=dt_in_def.hour, label_visibility="collapsed", key=f"hin_{pid}")
     m_in = ci3.selectbox("Min Inizio", min_list, index=0 if dt_in_def.minute < 30 else 1, label_visibility="collapsed", key=f"min_{pid}")
 
@@ -126,7 +125,7 @@ def frm_postit_dialog(row=None):
         except ValueError:
             dt_fi_def = now_dt + timedelta(days=1)
         cf1, cf2, cf3 = st.columns([2, 1, 1])
-        d_fi = cf1.date_input("Data Fine", value=dt_fi_def.date(), label_visibility="collapsed", key=f"dfi_{pid}")
+        d_fi = cf1.date_input("Data Fine", value=dt_fi_def.date(), format="DD/MM/YYYY", label_visibility="collapsed", key=f"dfi_{pid}")
         h_fi = cf2.selectbox("Ora Fine", ore_list, index=dt_fi_def.hour, label_visibility="collapsed", key=f"hfi_{pid}")
         m_fi = cf3.selectbox("Min Fine", min_list, index=0 if dt_fi_def.minute < 30 else 1, label_visibility="collapsed", key=f"mfi_{pid}")
         str_fine = f"{d_fi.strftime('%d/%m/%Y')} {h_fi}:{m_fi}"
@@ -156,8 +155,6 @@ def frm_postit_dialog(row=None):
     if b2.button("ANNULLA", use_container_width=True, key=f"canc_{pid}"):
         _reset_dialogs()
         st.rerun()
-
-
 @st.dialog("🎫 Dettaglio e Azioni Ticket", width="large", on_dismiss=_reset_dialogs)
 def frm_azioni_dialog(row, is_archiviato=False):
     pid = row[0]
@@ -216,13 +213,33 @@ def frm_azioni_dialog(row, is_archiviato=False):
                 _reset_dialogs()
                 st.rerun()
         elif azione_sub == "proroga":
-            ore_scelta = st.radio("Estendi scadenza di:", [4, 24, 48], format_func=lambda x: f"+{x} ORE", horizontal=True)
-            motivo_pr = st.text_input("Motivo breve della proroga:")
+            now_dt = now_it()
+            try:
+                dt_att = datetime.strptime(str(row[7]), '%d/%m/%Y %H:%M')
+                dt_def = (dt_att if dt_att > now_dt else now_dt) + timedelta(days=1)
+            except ValueError:
+                dt_def = now_dt + timedelta(days=1)
+
+            ore_list = [f"{h:02d}" for h in range(24)]
+            min_list = ["00", "30"]
+
+            st.markdown("**Nuova Scadenza (Data - Ora : Min)**")
+            pr1, pr2, pr3 = st.columns([2, 1, 1])
+            d_pr = pr1.date_input("Nuova Data", value=dt_def.date(), format="DD/MM/YYYY", label_visibility="collapsed", key=f"dpr_{pid}")
+            h_pr = pr2.selectbox("Nuova Ora", ore_list, index=dt_def.hour, label_visibility="collapsed", key=f"hpr_{pid}")
+            m_pr = pr3.selectbox("Nuovi Min", min_list, index=0 if dt_def.minute < 30 else 1, label_visibility="collapsed", key=f"mpr_{pid}")
+
+            nuova_scad_str = f"{d_pr.strftime('%d/%m/%Y')} {h_pr}:{m_pr}"
+            motivo_pr = st.text_input("Motivo breve della proroga:", key=f"mot_pr_{pid}")
+
             p1, p2 = st.columns(2)
             if p1.button("✅ CONFERMA PROROGA", type="primary", use_container_width=True):
-                nuova_s = proroga_postit(pid, ore_scelta, motivo_pr, st.session_state.operatore)
+                if datetime.strptime(nuova_scad_str, '%d/%m/%Y %H:%M') <= now_dt:
+                    st.error("La nuova scadenza deve essere successiva all'orario attuale!")
+                    return
+                proroga_postit(pid, nuova_scad_str, motivo_pr, st.session_state.operatore)
                 st.session_state.pop("sub_azione_ticket", None)
-                st.session_state.toast_msg = f"⏳ Prorogato al {nuova_s}!"
+                st.session_state.toast_msg = f"⏳ Prorogato al {nuova_scad_str}!"
                 _reset_dialogs()
                 st.rerun()
             if p2.button("Indietro", use_container_width=True):
@@ -232,9 +249,12 @@ def frm_azioni_dialog(row, is_archiviato=False):
             st.warning(f"Confermi l'archiviazione del Ticket #{pid}?")
             a1, a2 = st.columns(2)
             if a1.button("✅ CONFERMA ARCHIVIAZIONE", type="primary", use_container_width=True):
-                archivia_postit(pid, st.session_state.operatore)
+                chiuso_ok = archivia_postit(pid, st.session_state.operatore)
                 st.session_state.pop("sub_azione_ticket", None)
-                st.session_state.toast_msg = "🗂️ Ticket archiviato!"
+                if chiuso_ok:
+                    st.session_state.toast_msg = "🗂️ Ticket archiviato!"
+                else:
+                    st.session_state.toast_msg = "⚠️ Ticket già chiuso da un altro operatore."
                 _reset_dialogs()
                 st.rerun()
             if a2.button("Indietro", key="ind_arch", use_container_width=True):
