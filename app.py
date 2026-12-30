@@ -93,6 +93,20 @@ def disegna_card_postit(row, is_archiviato=False):
     key_pfx = f"st_{pid}" if is_archiviato else f"at_{pid}"
 
     st.markdown(f"""
+    <style>
+    div[data-testid="stColumn"] > div > div[data-testid="stVerticalBlock"] {{ gap: 0.75rem !important; }}
+    .st-key-click_{key_pfx} {{ margin-top: -12px !important; margin-bottom: 0px !important; }}
+    .st-key-click_{key_pfx} button {{
+        background-color: {bg} !important; color: {text} !important;
+        border: {weight} solid {border} !important; border-top: 1px dashed {border} !important;
+        border-radius: 0 0 10px 10px !important; font-weight: 800 !important;
+        font-size: 13px !important; padding: 6px 12px !important; min-height: 36px !important;
+    }}
+    .st-key-click_{key_pfx} button:hover {{ filter: brightness(0.93) !important; color: {text} !important; }}
+    </style>
+    """, unsafe_allow_html=True)
+
+    st.markdown(f"""
     <div style="background:{bg}; border:{weight} solid {border}; border-bottom:none; border-radius:10px 10px 0 0;
                 padding:14px 14px 12px 14px; font-family:'Segoe UI',sans-serif; min-height:175px;
                 display:flex; flex-direction:column; justify-content:space-between;">
