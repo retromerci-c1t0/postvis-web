@@ -114,14 +114,15 @@ def frm_postit_dialog(row=None):
     h_in = ci2.selectbox("Ora Inizio", ore_list, index=dt_in_def.hour, label_visibility="collapsed", key=f"hin_{pid}")
     m_in = ci3.selectbox("Min Inizio", min_list, index=0 if dt_in_def.minute < 30 else 1, label_visibility="collapsed", key=f"min_{pid}")
 
-    is_perm = (categoria == "PERMANENTE (Consegna)")
+    senza_scadenza = (categoria == "PERMANENTE (Consegna)" or is_tecnico)
     st.markdown("**Scadenza (Data - Ora : Min)**")
-    if is_perm:
-        st.text_input("Scadenza", value="PERMANENTE", disabled=True, label_visibility="collapsed", key=f"perm_{pid}")
-        str_fine = "PERMANENTE"
+    if senza_scadenza:
+        etichetta_scad = "PERMANENTE" if categoria == "PERMANENTE (Consegna)" else "SENZA SCADENZA"
+        st.text_input("Scadenza", value=etichetta_scad, disabled=True, label_visibility="collapsed", key=f"perm_{pid}_{categoria}")
+        str_fine = etichetta_scad
     else:
         try:
-            dt_fi_def = datetime.strptime(row[7], '%d/%m/%Y %H:%M') if is_edit and str(row[7]).upper() != "PERMANENTE" else (now_dt + timedelta(days=1))
+            dt_fi_def = datetime.strptime(row[7], '%d/%m/%Y %H:%M') if is_edit and str(row[7]).upper() not in ("PERMANENTE", "SENZA SCADENZA") else (now_dt + timedelta(days=1))
         except ValueError:
             dt_fi_def = now_dt + timedelta(days=1)
         cf1, cf2, cf3 = st.columns([2, 1, 1])
@@ -145,7 +146,7 @@ def frm_postit_dialog(row=None):
             st.error("Seleziona la Tipologia Guasto Tecnico!")
             return
         str_inizio = f"{d_in.strftime('%d/%m/%Y')} {h_in}:{m_in}"
-        if not is_perm and datetime.strptime(str_fine, '%d/%m/%Y %H:%M') <= datetime.strptime(str_inizio, '%d/%m/%Y %H:%M'):
+        if not senza_scadenza and datetime.strptime(str_fine, '%d/%m/%Y %H:%M') <= datetime.strptime(str_inizio, '%d/%m/%Y %H:%M'):
             st.error("La Data/Ora Fine deve essere successiva all'Inizio!")
             return
         salva_postit(pid, insegna, pv, categoria, sottocat, str_inizio, str_fine, note.strip(), st.session_state.operatore, motivo_mod)
@@ -201,8 +202,8 @@ def frm_azioni_dialog(row, is_archiviato=False):
                 st.session_state.pop("dialog_azioni_id", None)
                 st.rerun()
             if c2.button("⏳ PROROGA", use_container_width=True):
-                if cat == "PERMANENTE (Consegna)" or str(row[7]).upper() == "PERMANENTE":
-                    st.warning("Post-it PERMANENTE: nessuna scadenza da prorogare.")
+                if cat == "PERMANENTE (Consegna)" or cat in GRUPPO_2 or str(row[7]).upper() in ("PERMANENTE", "SENZA SCADENZA"):
+                    st.warning("Ticket senza scadenza: non necessita di proroga (si archivia a fine intervento).")
                 else:
                     st.session_state.sub_azione_ticket = "proroga"
                     st.rerun()
