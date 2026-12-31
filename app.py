@@ -13,19 +13,20 @@ from admin_panel import render_admin_panel
 st.set_page_config(page_title="Post-Vis Web", page_icon="📌", layout="wide")
 
 # CSS globale per compattare la testata e ridurre del 40% lo spazio verticale tra i post-it
+# CSS globale per testata visibile e -40% spazio verticale reale tra righe di post-it
 st.markdown("""
 <style>
 .block-container {
-    padding-top: 1.2rem !important;
+    padding-top: 3.2rem !important;
     padding-bottom: 1rem !important;
 }
-div[data-testid="stColumn"] > div > div[data-testid="stVerticalBlock"] {
-    gap: 0.35rem !important;
+div[data-testid="stVerticalBlock"] > div[data-testid="stHorizontalBlock"] {
+    margin-bottom: -0.65rem !important;
 }
 hr.linea-sottile {
     border: 0;
     border-top: 1px solid rgba(148, 163, 184, 0.3);
-    margin: 4px 0 8px 0;
+    margin: 4px 0 6px 0;
 }
 </style>
 """, unsafe_allow_html=True)
@@ -110,10 +111,11 @@ def disegna_card_postit(row, is_archiviato=False):
     </style>
     """, unsafe_allow_html=True)
 
-    st.markdown(f"""
+        st.markdown(f"""
     <div style="background:{bg}; border:{weight} solid {border}; border-bottom:none; border-radius:10px 10px 0 0;
-                padding:12px 14px 10px 14px; font-family:'Segoe UI',sans-serif; min-height:165px;
+                padding:14px 14px 12px 14px; font-family:'Segoe UI',sans-serif; min-height:175px;
                 display:flex; flex-direction:column; justify-content:space-between;">
+
         <div>
             <div style="display:flex; justify-content:space-between; align-items:center;">
                 <span style="color:{text}; font-size:14px; font-weight:800;">{titolo_sito}</span>
