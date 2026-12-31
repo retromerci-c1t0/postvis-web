@@ -12,8 +12,7 @@ from admin_panel import render_admin_panel
 
 st.set_page_config(page_title="Post-Vis Web", page_icon="📌", layout="wide")
 
-# CSS globale per compattare la testata e ridurre del 40% lo spazio verticale tra i post-it
-# CSS globale per testata visibile e -40% spazio verticale reale tra righe di post-it
+# CSS globale: testata interamente visibile e spazio verticale ridotto tra righe di post-it
 st.markdown("""
 <style>
 .block-container {
@@ -100,32 +99,31 @@ def disegna_card_postit(row, is_archiviato=False):
 
     st.markdown(f"""
     <style>
-    .st-key-click_{key_pfx} {{ margin-top: -14px !important; margin-bottom: 2px !important; }}
+    .st-key-click_{key_pfx} {{ margin-top: -14px !important; margin-bottom: 0px !important; }}
     .st-key-click_{key_pfx} button {{
         background-color: {bg} !important; color: {text} !important;
         border: {weight} solid {border} !important; border-top: 1px dashed {border} !important;
         border-radius: 0 0 10px 10px !important; font-weight: 800 !important;
-        font-size: 13px !important; padding: 5px 12px !important; min-height: 34px !important;
+        font-size: 13px !important; padding: 6px 12px !important; min-height: 36px !important;
     }}
     .st-key-click_{key_pfx} button:hover {{ filter: brightness(0.93) !important; color: {text} !important; }}
     </style>
     """, unsafe_allow_html=True)
 
-        st.markdown(f"""
+    st.markdown(f"""
     <div style="background:{bg}; border:{weight} solid {border}; border-bottom:none; border-radius:10px 10px 0 0;
                 padding:14px 14px 12px 14px; font-family:'Segoe UI',sans-serif; min-height:175px;
                 display:flex; flex-direction:column; justify-content:space-between;">
-
         <div>
             <div style="display:flex; justify-content:space-between; align-items:center;">
                 <span style="color:{text}; font-size:14px; font-weight:800;">{titolo_sito}</span>
                 <span style="color:{text}; font-size:11px; font-weight:700; opacity:0.8;">#{pid}</span>
             </div>
-            <p style="color:{text}; font-size:10.5px; font-weight:700; margin:2px 0 5px 0;">{badge}</p>
-            <hr style="border:0; border-top:1px solid {border}; margin:4px 0;">
-            <p style="color:#0f172a; font-size:13px; margin:5px 0; line-height:1.35;">{nota_safe}</p>
+            <p style="color:{text}; font-size:10.5px; font-weight:700; margin:3px 0 6px 0;">{badge}</p>
+            <hr style="border:0; border-top:1px solid {border}; margin:5px 0;">
+            <p style="color:#0f172a; font-size:13px; margin:6px 0; line-height:1.4;">{nota_safe}</p>
         </div>
-        <p style="color:{footer_col}; font-size:11px; font-weight:{'700' if stato_scad in ('scaduto','in_scadenza') else '600'}; margin:8px 0 0 0; text-align:right;">
+        <p style="color:{footer_col}; font-size:11px; font-weight:{'700' if stato_scad in ('scaduto','in_scadenza') else '600'}; margin:10px 0 0 0; text-align:right;">
             Op: {op_ap} &nbsp;|&nbsp; {str_scad}
         </p>
     </div>
@@ -229,7 +227,6 @@ def main():
                     st.error("❌ Operatore non attivo o PIN errato.")
         return
 
-    # Testata professionale compatta a 3 blocchi (zero spazio sprecato)
     h1, h2, h3 = st.columns([2.2, 1.5, 1.1])
     h1.markdown(f"#### 👤 {st.session_state.operatore} `({st.session_state.ruolo})`")
     if h2.button("➕ NUOVO POST-IT", type="primary", use_container_width=True):
