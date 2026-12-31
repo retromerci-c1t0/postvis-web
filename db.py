@@ -95,6 +95,17 @@ def get_tutti_postit(tabella):
     rows = c.fetchall()
     conn.close()
     return rows
+
+def get_storico_by_pv(insegna, pv):
+    conn = get_conn()
+    c = conn.cursor()
+    c.execute("""SELECT id, categoria, COALESCE(sottocategoria, ''), note, data_chiusura
+                 FROM postit_storico
+                 WHERE LOWER(insegna) = %s AND LOWER(punto_vendita) = %s
+                 ORDER BY id DESC LIMIT 15""", (insegna.strip().lower(), pv.strip().lower()))
+    rows = c.fetchall()
+    conn.close()
+    return rows
 def salva_postit(postit_id, insegna, pv, cat, sottocat, d_inizio, d_fine, note, op, motivo_mod=""):
     conn = get_conn()
     c = conn.cursor()
