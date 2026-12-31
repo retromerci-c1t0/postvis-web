@@ -3,14 +3,15 @@ from datetime import datetime, timedelta
 from db import (
     CATEGORIE, GRUPPO_2, now_it, get_conn,
     get_insegne_attive, get_negozi_attivi, get_tipologie_guasti_attive,
-    salva_postit, proroga_postit, archivia_postit, riapri_da_storico,
-    leggi_cronologia_postit
+    get_storico_by_pv, salva_postit, proroga_postit, archivia_postit,
+    riapri_da_storico, leggi_cronologia_postit
 )
 
 def _reset_dialogs():
     st.session_state.pop("dialog_postit_id", None)
     st.session_state.pop("dialog_azioni_id", None)
     st.session_state.pop("dialog_azioni_arch", None)
+    st.session_state.pop("ripesca_dati", None)
 
 def _box_gestione_pv_rapida():
     with st.expander("🏪 Aggiungi o Modifica Famiglia / Punto Vendita"):
@@ -78,6 +79,7 @@ def frm_postit_dialog(row=None):
     val_ins_orig = str(row[3]).strip() if is_edit and row[3] else ""
     idx_ins = next((i for i, x in enumerate(insegne) if x.strip().lower() == val_ins_orig.lower()), 0)
     insegna = c1.selectbox("Famiglia / Insegna *", insegne, index=idx_ins, key=f"sel_ins_{pid}")
+
     negozi = get_negozi_attivi(insegna)
     if not negozi:
         c2.warning("Nessun PV attivo per questa Famiglia. Aggiungilo dal box sopra.")
@@ -85,19 +87,44 @@ def frm_postit_dialog(row=None):
     val_pv_orig = str(row[4]).strip() if is_edit and row[4] else ""
     idx_pv = next((i for i, x in enumerate(negozi) if x.strip().lower() == val_pv_orig.lower()), 0)
     pv = c2.selectbox("Punto Vendita / Sito *", negozi, index=idx_pv, key=f"sel_pv_{pid}_{insegna}")
+    # Ripescaggio da storico per stesso Punto Vendita (solo in inserimento nuovo)
+    if not is_edit:
+        storico_pv = get_storico_by_pv(insegna, pv)
+        if storico_pv:
+            with st.expander(f"♻️ Ripesca da interventi passati su questo PV ({len(storico_pv)} trovati)"):
+                opzioni_st = {
+                    f"#{s[0]} [{s[1]}{f' - {s[2]}' if s[2] else ''}] ({s[4]}): {(s[3] or '')[:45]}...": s
+                    for s in storico_pv
+                }
+                scelta_st = st.selectbox("Seleziona intervento precedente:", list(opzioni_st.keys()), key=f"sel_rip_{insegna}_{pv}")
+                if st.button("📋 Copia dati nel modulo", key=f"btn_rip_{insegna}_{pv}", use_container_width=True):
+                    rec = opzioni_st[scelta_st]
+                    st.session_state.ripesca_dati = {
+                        "cat": rec[1],
+                        "sottocat": rec[2],
+                        "note": rec[3] or "",
+                        "uid": rec[0]
+                    }
+                    st.rerun()
+
+    rip = st.session_state.get("ripesca_dati") if not is_edit else None
+    cat_sorg = rip["cat"] if rip else (row[5] if is_edit else "")
+    sotto_sorg = rip["sottocat"] if rip else (row[9] if is_edit and len(row) > 9 else "")
+    note_sorg = rip["note"] if rip else (row[8] if is_edit else "")
+    rip_uid = rip["uid"] if rip else 0
 
     c3, c4 = st.columns(2)
-    idx_cat = CATEGORIE.index(row[5]) if is_edit and row[5] in CATEGORIE else 0
-    categoria = c3.selectbox("Categoria Intervento *", CATEGORIE, index=idx_cat, key=f"sel_cat_{pid}")
+    idx_cat = CATEGORIE.index(cat_sorg) if cat_sorg in CATEGORIE else 0
+    categoria = c3.selectbox("Categoria Intervento *", CATEGORIE, index=idx_cat, key=f"sel_cat_{pid}_{rip_uid}")
 
     is_tecnico = categoria in GRUPPO_2
     sottocat = ""
     if is_tecnico:
         tipologie = get_tipologie_guasti_attive()
-        idx_tip = tipologie.index(row[9]) if is_edit and len(row) > 9 and row[9] in tipologie else 0
-        sottocat = c4.selectbox("Tipologia Guasto Tecnico *", tipologie, index=idx_tip, key=f"sel_tip_{pid}") if tipologie else ""
+        idx_tip = tipologie.index(sotto_sorg) if sotto_sorg in tipologie else 0
+        sottocat = c4.selectbox("Tipologia Guasto Tecnico *", tipologie, index=idx_tip, key=f"sel_tip_{pid}_{rip_uid}") if tipologie else ""
     else:
-        c4.text_input("Tipologia Guasto Tecnico:", value="Non prevista per questa categoria", disabled=True, key=f"dis_tip_{pid}")
+        c4.text_input("Tipologia Guasto Tecnico:", value="Non prevista per questa categoria", disabled=True, key=f"dis_tip_{pid}_{rip_uid}")
 
     ore_list = [f"{h:02d}" for h in range(24)]
     min_list = ["00", "30"]
@@ -131,7 +158,7 @@ def frm_postit_dialog(row=None):
         m_fi = cf3.selectbox("Min Fine", min_list, index=0 if dt_fi_def.minute < 30 else 1, label_visibility="collapsed", key=f"mfi_{pid}")
         str_fine = f"{d_fi.strftime('%d/%m/%Y')} {h_fi}:{m_fi}"
 
-    note = st.text_area("Descrizione / Note Operative *", value=row[8] if is_edit else "", height=100, key=f"note_{pid}")
+    note = st.text_area("Descrizione / Note Operative *", value=note_sorg, height=100, key=f"note_{pid}_{rip_uid}")
     lung = len(note)
     st.caption(f"Visibili in bacheca: {lung} / 150 caratteri" if lung <= 150 else f"⚠️ {lung} caratteri (in bacheca solo i primi 150)")
 
