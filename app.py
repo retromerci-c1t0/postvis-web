@@ -12,6 +12,24 @@ from admin_panel import render_admin_panel
 
 st.set_page_config(page_title="Post-Vis Web", page_icon="📌", layout="wide")
 
+# CSS globale per compattare la testata e ridurre del 40% lo spazio verticale tra i post-it
+st.markdown("""
+<style>
+.block-container {
+    padding-top: 1.2rem !important;
+    padding-bottom: 1rem !important;
+}
+div[data-testid="stColumn"] > div > div[data-testid="stVerticalBlock"] {
+    gap: 0.35rem !important;
+}
+hr.linea-sottile {
+    border: 0;
+    border-top: 1px solid rgba(148, 163, 184, 0.3);
+    margin: 4px 0 8px 0;
+}
+</style>
+""", unsafe_allow_html=True)
+
 def get_stato_scadenza(cat, data_fine, is_archiviato):
     """Ritorna: ('archiviato'|'permanente'|'senza_scadenza'|'scaduto'|'in_scadenza'|'regolare', min_mancanti)"""
     if is_archiviato:
@@ -48,7 +66,6 @@ def get_colori_postit(cat, stato_scad):
     if stato_scad == "in_scadenza":
         return bg, "#ea580c", tx, "3px"
     return bg, bd, tx, "1.5px"
-
 def disegna_card_postit(row, is_archiviato=False):
     if is_archiviato:
         pid, op_ap, op_ch, insegna, pv, cat, d_in, d_fine, nota_raw, d_ch, sottocat = (
@@ -79,15 +96,15 @@ def disegna_card_postit(row, is_archiviato=False):
     badge = html_lib.escape(cat.upper() + (f" • [{sottocat.upper()}]" if sottocat else ""))
     footer_col = "#dc2626" if stato_scad == "scaduto" else ("#c2410c" if stato_scad == "in_scadenza" else "#1e293b")
     key_pfx = f"st_{pid}" if is_archiviato else f"at_{pid}"
+
     st.markdown(f"""
     <style>
-    div[data-testid="stColumn"] > div > div[data-testid="stVerticalBlock"] {{ gap: 0.75rem !important; }}
-    .st-key-click_{key_pfx} {{ margin-top: -12px !important; margin-bottom: 0px !important; }}
+    .st-key-click_{key_pfx} {{ margin-top: -14px !important; margin-bottom: 2px !important; }}
     .st-key-click_{key_pfx} button {{
         background-color: {bg} !important; color: {text} !important;
         border: {weight} solid {border} !important; border-top: 1px dashed {border} !important;
         border-radius: 0 0 10px 10px !important; font-weight: 800 !important;
-        font-size: 13px !important; padding: 6px 12px !important; min-height: 36px !important;
+        font-size: 13px !important; padding: 5px 12px !important; min-height: 34px !important;
     }}
     .st-key-click_{key_pfx} button:hover {{ filter: brightness(0.93) !important; color: {text} !important; }}
     </style>
@@ -95,18 +112,18 @@ def disegna_card_postit(row, is_archiviato=False):
 
     st.markdown(f"""
     <div style="background:{bg}; border:{weight} solid {border}; border-bottom:none; border-radius:10px 10px 0 0;
-                padding:14px 14px 12px 14px; font-family:'Segoe UI',sans-serif; min-height:175px;
+                padding:12px 14px 10px 14px; font-family:'Segoe UI',sans-serif; min-height:165px;
                 display:flex; flex-direction:column; justify-content:space-between;">
         <div>
             <div style="display:flex; justify-content:space-between; align-items:center;">
                 <span style="color:{text}; font-size:14px; font-weight:800;">{titolo_sito}</span>
                 <span style="color:{text}; font-size:11px; font-weight:700; opacity:0.8;">#{pid}</span>
             </div>
-            <p style="color:{text}; font-size:10.5px; font-weight:700; margin:3px 0 6px 0;">{badge}</p>
-            <hr style="border:0; border-top:1px solid {border}; margin:5px 0;">
-            <p style="color:#0f172a; font-size:13px; margin:6px 0; line-height:1.4;">{nota_safe}</p>
+            <p style="color:{text}; font-size:10.5px; font-weight:700; margin:2px 0 5px 0;">{badge}</p>
+            <hr style="border:0; border-top:1px solid {border}; margin:4px 0;">
+            <p style="color:#0f172a; font-size:13px; margin:5px 0; line-height:1.35;">{nota_safe}</p>
         </div>
-        <p style="color:{footer_col}; font-size:11px; font-weight:{'700' if stato_scad in ('scaduto','in_scadenza') else '600'}; margin:10px 0 0 0; text-align:right;">
+        <p style="color:{footer_col}; font-size:11px; font-weight:{'700' if stato_scad in ('scaduto','in_scadenza') else '600'}; margin:8px 0 0 0; text-align:right;">
             Op: {op_ap} &nbsp;|&nbsp; {str_scad}
         </p>
     </div>
@@ -136,12 +153,13 @@ def render_bacheca_h24():
         if in_scad_tot > 0: msg_alert.append(f"⏰ **{in_scad_tot} IN SCADENZA (< 2h)**")
         st.error(f"**CONTROLLO H24 ({now_it().strftime('%H:%M')}):** " + " • ".join(msg_alert))
 
-    f1, f2, f3 = st.columns([1.5, 1.5, 2.5])
-    insegne = ["Tutte le Famiglie"] + get_insegne_attive()
-    sel_ins = f1.selectbox("Filtra Famiglia:", insegne)
-    negozi = ["Tutti i PV"] + (get_negozi_attivi(sel_ins) if sel_ins != "Tutte le Famiglie" else [])
-    sel_pv = f2.selectbox("Filtra Punto Vendita:", negozi)
-    ricerca = f3.text_input("🔍 Cerca Testo (sito, nota, operatore)...")
+    with st.expander("🔍 Filtra per Famiglia / Punto Vendita / Testo", expanded=False):
+        f1, f2, f3 = st.columns([1.5, 1.5, 2.5])
+        insegne = ["Tutte le Famiglie"] + get_insegne_attive()
+        sel_ins = f1.selectbox("Filtra Famiglia:", insegne)
+        negozi = ["Tutti i PV"] + (get_negozi_attivi(sel_ins) if sel_ins != "Tutte le Famiglie" else [])
+        sel_pv = f2.selectbox("Filtra Punto Vendita:", negozi)
+        ricerca = f3.text_input("Cerca Testo (sito, nota, operatore)...")
     def match_filtro(r, is_st=False):
         ins_v, pv_v, cat_v, op_v, nota_v = (r[4], r[5], r[6], r[2], r[9]) if is_st else (r[3], r[4], r[5], r[2], r[8])
         if sel_ins != "Tutte le Famiglie" and ins_v != sel_ins: return False
@@ -209,21 +227,21 @@ def main():
                     st.error("❌ Operatore non attivo o PIN errato.")
         return
 
-    h1, h2, h3, h4, h5, h6, h7 = st.columns([2, 1.2, 1.3, 0.8, 1.2, 1.1, 0.7])
-    h1.markdown(f"### 👤 {st.session_state.operatore} `({st.session_state.ruolo})`")
+    # Testata professionale compatta a 3 blocchi (zero spazio sprecato)
+    h1, h2, h3 = st.columns([2.2, 1.5, 1.1])
+    h1.markdown(f"#### 👤 {st.session_state.operatore} `({st.session_state.ruolo})`")
     if h2.button("➕ NUOVO POST-IT", type="primary", use_container_width=True):
         st.session_state.dialog_postit_id = 0; st.rerun()
-    lbl_man = "📋 BACHECA" if st.session_state.get("vista_corrente") == "admin" else "🛠️ ANAGRAFICHE"
-    if h3.button(lbl_man, use_container_width=True):
-        st.session_state.vista_corrente = "bacheca" if st.session_state.get("vista_corrente") == "admin" else "admin"; st.rerun()
-    if h4.button("🔑 PIN", use_container_width=True, help="Cambia il tuo PIN personale"):
-        st.session_state.cambia_pin_box = not st.session_state.get("cambia_pin_box", False); st.rerun()
-    if h5.button("🔄 CAMBIO TURNO", use_container_width=True):
-        st.session_state.clear(); st.rerun()
-    if h6.button("🚪 FINE TURNO", use_container_width=True):
-        st.session_state.conferma_uscita = True; st.rerun()
-    if os.path.exists("logo.png"):
-        h7.image("logo.png", use_container_width=True)
+    with h3.popover("☰ Menu", use_container_width=True):
+        lbl_man = "📋 Torna alla Bacheca" if st.session_state.get("vista_corrente") == "admin" else "🛠️ Anagrafiche"
+        if st.button(lbl_man, use_container_width=True):
+            st.session_state.vista_corrente = "bacheca" if st.session_state.get("vista_corrente") == "admin" else "admin"; st.rerun()
+        if st.button("🔑 Cambia PIN", use_container_width=True):
+            st.session_state.cambia_pin_box = not st.session_state.get("cambia_pin_box", False); st.rerun()
+        if st.button("🔄 Cambio Turno", use_container_width=True):
+            st.session_state.clear(); st.rerun()
+        if st.button("🚪 Fine Turno (Verbale)", use_container_width=True):
+            st.session_state.conferma_uscita = True; st.rerun()
 
     if st.session_state.get("cambia_pin_box"):
         with st.container(border=True):
@@ -260,7 +278,7 @@ def main():
             st.session_state.clear(); st.rerun()
         return
 
-    st.divider()
+    st.markdown('<hr class="linea-sottile">', unsafe_allow_html=True)
     if st.session_state.get("vista_corrente") == "admin":
         render_admin_panel()
     else:
