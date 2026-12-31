@@ -13,11 +13,13 @@ from admin_panel import render_admin_panel
 st.set_page_config(page_title="Post-Vis Web", page_icon="📌", layout="wide")
 
 def get_stato_scadenza(cat, data_fine, is_archiviato):
-    """Ritorna: ('archiviato'|'permanente'|'scaduto'|'in_scadenza'|'regolare', min_mancanti)"""
+    """Ritorna: ('archiviato'|'permanente'|'senza_scadenza'|'scaduto'|'in_scadenza'|'regolare', min_mancanti)"""
     if is_archiviato:
         return "archiviato", 0
     if cat == "PERMANENTE (Consegna)" or str(data_fine).upper() == "PERMANENTE":
         return "permanente", 0
+    if cat in GRUPPO_2 or str(data_fine).upper() == "SENZA SCADENZA":
+        return "senza_scadenza", 0
     try:
         dt_fine = datetime.strptime(str(data_fine), '%d/%m/%Y %H:%M')
         diff_min = int((dt_fine - now_it()).total_seconds() // 60)
@@ -61,6 +63,8 @@ def disegna_card_postit(row, is_archiviato=False):
         stato_scad, min_manc = get_stato_scadenza(cat, d_fine, False)
         if stato_scad == "permanente":
             str_scad = "PERMANENTE"
+        elif stato_scad == "senza_scadenza":
+            str_scad = "SENZA SCADENZA"
         elif stato_scad == "scaduto":
             str_scad = f"🚨 SCADUTO {d_fine}"
         elif stato_scad == "in_scadenza":
