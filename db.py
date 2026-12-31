@@ -95,7 +95,6 @@ def get_tutti_postit(tabella):
     rows = c.fetchall()
     conn.close()
     return rows
-
 def salva_postit(postit_id, insegna, pv, cat, sottocat, d_inizio, d_fine, note, op, motivo_mod=""):
     conn = get_conn()
     c = conn.cursor()
@@ -161,7 +160,12 @@ def riapri_da_storico(id_vecchio, op):
         nuovo_id = genera_nuovo_id(c)
         cat = row[6]
         d_in = now_it().strftime('%d/%m/%Y %H:%M')
-        d_fine = "PERMANENTE" if cat == "PERMANENTE (Consegna)" else (now_it() + timedelta(days=1)).strftime('%d/%m/%Y %H:%M')
+        if cat == "PERMANENTE (Consegna)":
+            d_fine = "PERMANENTE"
+        elif cat in GRUPPO_2:
+            d_fine = "SENZA SCADENZA"
+        else:
+            d_fine = (now_it() + timedelta(days=1)).strftime('%d/%m/%Y %H:%M')
         sotto = row[11] if len(row) > 11 else ""
         c.execute("""INSERT INTO postit_attivi
                      (id, stato, operatore_apertura, insegna, punto_vendita, categoria, data_inizio, data_fine, note, sottocategoria)
@@ -190,7 +194,8 @@ def genera_verbale_fine_turno(op_nome, dt_inizio):
     scaduti_txt, attivi_txt, cnt_scad = [], [], 0
     for pid, ins, pv, cat, df, nota in attivi:
         is_scad = False
-        if cat != "PERMANENTE (Consegna)" and str(df).upper() != "PERMANENTE":
+        senza_scad = (cat == "PERMANENTE (Consegna)" or cat in GRUPPO_2 or str(df).upper() in ("PERMANENTE", "SENZA SCADENZA"))
+        if not senza_scad:
             try:
                 if datetime.strptime(str(df), '%d/%m/%Y %H:%M') < now_it(): is_scad = True
             except ValueError:
